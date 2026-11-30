@@ -24,9 +24,9 @@ type WritableFS = web3n.files.WritableFS;
 type ReadonlyFS = web3n.files.ReadonlyFS;
 
 export interface LabelledFileStore {
-  addBlob(blob: Blob, info?: ItemAttrs): Promise<string>;
   /**
-   * Same as addBlob, without a Blob.
+   * Stores bytes as a new item. There is no Blob-taking or Blob-giving method
+   * in this store on purpose (see below).
    *
    * This exists because of where this component runs: on Android a
    * `runtime: "deno"` component is executed by androidx.javascriptengine - a
@@ -49,13 +49,11 @@ export interface LabelledFileStore {
    */
   addLink(file: web3n.files.ReadonlyFile, info?: ItemAttrs): Promise<string>;
   addFolder(folder: ReadonlyFS, info?: ItemAttrs): Promise<string>;
-  getBlob(id: string): Promise<Blob>;
   getFile(id: string): Promise<web3n.files.ReadonlyFile>;
   downloadFile(id: string, targetFile: web3n.files.WritableFile): Promise<void>;
   downloadFiles(ids: string[], fs: web3n.files.WritableFS): Promise<void>;
   getFolderRO(id: string): Promise<ReadonlyFS>;
   getFolderWR(id: string): Promise<WritableFS>;
-  updateBlob(id: string, blob: Blob): Promise<void>;
   updateInfo(id: string, info: ItemAttrs): Promise<void>;
   getInfo(id: string): Promise<FileInfo | FolderInfo>;
   delete(id: string): Promise<void>;
@@ -211,10 +209,6 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
     }
   }
 
-  async function addBlob(blob: Blob, info?: ItemAttrs): Promise<string> {
-    return addBytes(new Uint8Array(await blob.arrayBuffer()), blob.type, info);
-  }
-
   async function addFile(file: web3n.files.ReadonlyFile, info?: ItemAttrs): Promise<string> {
     try {
       const id = await generateId();
@@ -270,22 +264,6 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
     }
   }
 
-  async function updateBlob(id: string, blob: Blob): Promise<void> {
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    await dataFS.writeBytes(id, bytes, { create: false }).catch((exc: FileException) => {
-      if (exc.notFound) {
-        throw makeExc({ notFound: true });
-      } else if (exc.notFile) {
-        throw makeExc({ notBlob: true });
-      } else {
-        throw wrapErr(exc, `Fail to update content of ${id}`);
-      }
-    });
-    const attrsChanges: XAttrsChanges = { set: {} };
-    attrsChanges.set![TYPE_ATTR_NAME] = blob.type;
-    await dataFS.updateXAttrs(id, attrsChanges);
-  }
-
   async function updateInfo(id: string, info: ItemAttrs): Promise<void> {
     const attrsChanges = infoToAttrChanges(info);
     await dataFS.updateXAttrs(id, attrsChanges).catch((exc: FileException) => {
@@ -295,20 +273,6 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
         throw wrapErr(exc, `Fail to update info of ${id}`);
       }
     });
-  }
-
-  async function getBlob(id: string): Promise<Blob> {
-    const bytes = await dataFS.readBytes(id).catch((exc: FileException) => {
-      if (exc.notFound) {
-        throw makeExc({ notFound: true });
-      } else if (exc.notFile) {
-        throw makeExc({ notBlob: true });
-      } else {
-        throw wrapErr(exc, `Fail to read content of ${id}`);
-      }
-    });
-    const type = (await dataFS.getXAttr(id, TYPE_ATTR_NAME)) as string;
-    return new Blob([bytes ? (bytes as BlobPart) : new Uint8Array()], { type });
   }
 
   /**
@@ -506,20 +470,17 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
   // Operations on the same id are serialized; adding an item makes its own id,
   // so nothing can be chained onto it yet.
   return {
-    addBlob,
     addBytes,
     addFile,
     addLink,
     addFolder,
     downloadFile,
     downloadFiles,
-    getBlob: id => procs.startOrChain(id, () => getBlob(id)),
     getFile: id => procs.startOrChain(id, () => getFile(id)),
     getFolderRO: id => procs.startOrChain(id, () => getFolderRO(id)),
     getFolderWR: id => procs.startOrChain(id, () => getFolderWR(id)),
     getInfo: id => procs.startOrChain(id, () => getInfo(id)),
     delete: id => procs.startOrChain(id, () => deleteItem(id)),
-    updateBlob: (id, blob) => procs.startOrChain(id, () => updateBlob(id, blob)),
     updateInfo: (id, info) => procs.startOrChain(id, () => updateInfo(id, info)),
   };
 }
