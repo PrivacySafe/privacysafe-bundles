@@ -131,14 +131,49 @@ export function hostAddrOfCallSession(
  * base64url of a string's UTF-8 bytes: the standard alphabet with `+/` swapped
  * for `-_` and the padding dropped, so the result is safe as a file name, as a
  * URL part and as a CSS identifier.
+ *
+ * No TextEncoder here: this runs in the background component too, and its
+ * runtime on Android has none (btoa it has, from core-js). The UTF-8 is done
+ * by hand and must stay byte-for-byte what TextEncoder gives - the result is
+ * a record id every device of the user derives on its own, so a lone surrogate
+ * becomes U+FFFD (EF BF BD) exactly as TextEncoder makes it.
  */
 export function base64urlOf(str: string): string {
-  const bytes = new TextEncoder().encode(str);
+  return btoa(utf8BinaryString(str))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** UTF-8 bytes of a string, one char per byte, as btoa takes them. */
+function utf8BinaryString(str: string): string {
   let binary = '';
-  for (const byte of bytes) {
-    binary += String.fromCharCode(byte);
+  for (let i = 0; i < str.length; i += 1) {
+    let cp = str.charCodeAt(i);
+    if ((cp >= 0xd800) && (cp <= 0xdbff) && ((i + 1) < str.length)) {
+      const next = str.charCodeAt(i + 1);
+      if ((next >= 0xdc00) && (next <= 0xdfff)) {
+        cp = 0x10000 + ((cp - 0xd800) << 10) + (next - 0xdc00);
+        i += 1;
+      }
+    }
+    if ((cp >= 0xd800) && (cp <= 0xdfff)) {
+      cp = 0xfffd;
+    }
+    if (cp < 0x80) {
+      binary += String.fromCharCode(cp);
+    } else if (cp < 0x800) {
+      binary += String.fromCharCode(0xc0 | (cp >> 6), 0x80 | (cp & 0x3f));
+    } else if (cp < 0x10000) {
+      binary += String.fromCharCode(
+        0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f),
+      );
+    } else {
+      binary += String.fromCharCode(
+        0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 0x3f),
+        0x80 | ((cp >> 6) & 0x3f), 0x80 | (cp & 0x3f),
+      );
+    }
   }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return binary;
 }
 
 /**

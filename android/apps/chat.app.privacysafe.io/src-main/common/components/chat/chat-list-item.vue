@@ -136,6 +136,15 @@
     :class="[$style.chatListItem, data.chatId === selectedChatId && $style.chatListItemSelected]"
     @click="emit('click', $event)"
   >
+    <ui3n-icon
+      v-if="data.pinnedAt"
+      icon="pinned-filled"
+      :width="16"
+      :height="16"
+      :rotate="30"
+      color="var(--color-icon-block-accent-default)"
+      :class="$style.pinMark"
+    />
     <div :class="$style.chatListItemAvatar">
       <chat-avatar
         :name="data.displayName"
@@ -301,6 +310,13 @@
     &.chatListItemSelected {
       background-color: var(--color-bg-chat-bubble-general-bg);
     }
+  }
+
+  .pinMark {
+    position: absolute;
+    top: 11px;
+    right: 0;
+    pointer-events: none;
   }
 
   .chatListItemAvatar {

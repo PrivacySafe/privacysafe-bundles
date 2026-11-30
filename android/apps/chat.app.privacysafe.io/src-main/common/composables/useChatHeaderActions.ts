@@ -102,6 +102,9 @@ export function useChatHeaderActions(
       })
       .map(i => ({
         ...i,
+        ...((i.action === 'chat:pin') && props.value.chat?.pinnedAt
+          ? { icon: 'pinned-off', text: 'chat.action.menu.txt.unpin' }
+          : {}),
         id: i.action.replaceAll(':', ''),
       })),
   ) as ComputedRef<(ChatMenuItem & { id: string })[]>;

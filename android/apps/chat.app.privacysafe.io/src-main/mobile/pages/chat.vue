@@ -31,18 +31,23 @@
   import EmoticonsDialog from '@main/common/components/dialogs/emoticons-dialog.vue';
   import ChatAttachmentItem from '@main/common/components/chat/chat-attachment-item.vue';
   import ChatMessages from '@main/common/components/messages/chat-messages/chat-messages.vue';
-  import ChatMessageInfo from '@main/common/components/messages/chat-message/chat-message-info/chat-message-info.vue';
   import ChatAvatar from '@main/common/components/chat/chat-avatar.vue';
   import RecordingQuote from '@main/common/components/messages/chat-message/chat-message-recording/recording-quote.vue';
   import CustomScrollbarHorizontal from '@main/common/components/ui/custom-scrollbar-horizontal.vue';
+  import ChatPinnedMessage from '@main/common/components/chat/chat-pinned-message.vue';
 
   const vUi3nHtml = Ui3nHtml;
   const vUi3nClickOutside = Ui3nClickOutside;
 
   const { getContactName } = useContactsStore();
   const { canRecord } = storeToRefs(useAppStore());
+  const { navigateToMessageInfo } = useNavigation();
 
   const chatEl = ref<HTMLDivElement | null>(null);
+
+  function openMessageInfo(msg: RegularMsgView) {
+    navigateToMessageInfo(msg.chatMessageId);
+  }
 
   const actionHeightMap = {
     1: '64px',
@@ -65,7 +70,6 @@
     currentChatMessages,
     selectedMessages,
     whetherShowButtonDown,
-    msgInfoDisplayed,
     disabled,
     readonly,
     isEmoticonsDialogOpen,
@@ -95,7 +99,9 @@
     scrollMessageListToEnd,
     setFoundMessages,
     scrollToMessage,
-    setMsgForWhichInfoIsDisplayed,
+    pinnedMessage,
+    scrollToPinnedMessage,
+    unpinPinnedMessage,
     getTextOfEditableOrInitialMsg,
     addFiles,
     addFilesViaPaste,
@@ -140,6 +146,13 @@
 
     <div :class="$style.bodyWrapper">
       <div :class="$style.messagesWrapper">
+        <chat-pinned-message
+          v-if="currentChat?.pinnedMsgId"
+          :msg="pinnedMessage"
+          @open="scrollToPinnedMessage"
+          @unpin="unpinPinnedMessage"
+        />
+
         <div :class="$style.messages">
           <chat-messages
             v-if="currentChatMessages && currentChat"
@@ -150,7 +163,7 @@
             @init="onMessageListElementInit"
             @reply="prepareReplyMessage"
             @edit="startEditMsgMode"
-            @show:info="setMsgForWhichInfoIsDisplayed"
+            @show:info="openMessageInfo"
           />
 
           <ui3n-button
@@ -431,10 +444,7 @@
       />
     </div>
 
-    <chat-message-info
-      :msg="msgInfoDisplayed"
-      @close="setMsgForWhichInfoIsDisplayed(null)"
-    />
+    <router-view />
   </div>
 </template>
 
@@ -474,6 +484,8 @@
     height: calc(100% - var(--chat-actions-height) - var(--spacing-xs));
     min-height: 0;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
     //flex-basis: calc(100% - var(--chat-toolbar-height) - var(--spacing-xs));
     //overflow-y: auto;
   }
@@ -481,7 +493,8 @@
   .messages {
     position: relative;
     width: 100%;
-    height: calc(100% - 4px);
+    flex: 1;
+    min-height: 0;
   }
 
   .actions {

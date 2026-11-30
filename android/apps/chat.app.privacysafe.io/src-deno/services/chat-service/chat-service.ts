@@ -40,6 +40,8 @@ import { makeChatEntry } from './chat-entry.ts';
 import { makeChatQueries } from './chat-queries.ts';
 import { makeLocalMsgActions } from './local-msg-actions.ts';
 import { makeLocalSystemEvents } from './local-system-events.ts';
+import { setPinnedMessage } from './utils/chat-pinning.ts';
+import { setChatPinned } from './utils/chat-list-pinning.ts';
 import { getLastServerReachability } from '../../utils/check-server-reachability.ts';
 
 /**
@@ -145,6 +147,17 @@ export async function chatService(
     getChatList: queries.getChatList,
     renameChat: chatRenaming.renameChat,
     chatSetUp: chatSettingUp.setUp,
+    setPinnedMessage: (chatId, pinnedMsgId) => setPinnedMessage(
+      { data, emit: emitEventAfterAction, ownAddr, getAppDeviceId, nextSyncStamp },
+      chatId,
+      pinnedMsgId,
+    ),
+    getPinnedMessage: queries.getPinnedMessage,
+    setChatPinned: (chatId, pinned) => setChatPinned(
+      { data, emit: emitEventAfterAction, ownAddr, getAppDeviceId, nextSyncStamp },
+      chatId,
+      pinned,
+    ),
     deleteChat: chatDeletion.deleteChat,
     updateGroupMembers: chatMembersUpdating.updateGroupMembers,
     updateGroupAdmins: chatMembersUpdating.updateGroupAdmins,

@@ -193,6 +193,25 @@ export const useChatStore = defineStore('chat', () => {
     await chatService.renameChat(chatId, newChatName);
   }
 
+  async function setPinnedMessage(pinnedMsgId: string | null): Promise<boolean> {
+    const chatId = currentChatId.value;
+    if (!chatId) {
+      return false;
+    }
+    ensureCurrentChatIsSet(chatId);
+    try {
+      await chatService.setPinnedMessage(chatId, pinnedMsgId);
+      return true;
+    } catch (err) {
+      log.error(`Failed to update the pinned message in chat ${chatId.chatId}`, err);
+      appStore.$createNotice({
+        type: 'error',
+        content: t('chat.message.action_message.error.pin'),
+      });
+      return false;
+    }
+  }
+
   async function deleteChat(chatId: ChatIdObj, withReset?: boolean): Promise<void> {
     ensureCurrentChatIsSet(chatId);
     withReset && resetCurrentChat();
@@ -309,6 +328,7 @@ export const useChatStore = defineStore('chat', () => {
     updateEarlySentMessage,
     searchMessagesInChat,
     renameChat,
+    setPinnedMessage,
     deleteChat,
     updateGroupMembers,
     updateGroupAdmins,

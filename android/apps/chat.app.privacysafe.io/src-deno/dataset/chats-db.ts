@@ -50,7 +50,9 @@ const queryToCreateChatsDbV3 = [
       status TEXT NOT NULL,
       createdAt INTEGER NOT NULL,
       lastUpdatedAt INTEGER NOT NULL,
-      settings TEXT
+      settings TEXT,
+      pinnedMsgId TEXT,
+      pinnedAt INTEGER
     ) STRICT
   `,
   `--sql
@@ -61,7 +63,9 @@ const queryToCreateChatsDbV3 = [
       status TEXT NOT NULL,
       createdAt INTEGER NOT NULL,
       lastUpdatedAt INTEGER NOT NULL,
-      settings TEXT
+      settings TEXT,
+      pinnedMsgId TEXT,
+      pinnedAt INTEGER
     ) STRICT
   `,
 ].join(';\n');
@@ -132,6 +136,34 @@ function addLegacyChatSettingsColumns(sqlite: SQLiteOn3NStorage): boolean {
   return migrated;
 }
 
+function addChatPinnedColumns(sqlite: SQLiteOn3NStorage): boolean {
+  let migrated = false;
+  if (!tableColumnNames(sqlite.db, 'group_chats').includes('pinnedMsgId')) {
+    sqlite.db.exec(`ALTER TABLE group_chats ADD COLUMN pinnedMsgId TEXT`);
+    migrated = true;
+  }
+  if (!tableColumnNames(sqlite.db, 'oto_chats').includes('pinnedMsgId')) {
+    sqlite.db.exec(`ALTER TABLE oto_chats ADD COLUMN pinnedMsgId TEXT`);
+    migrated = true;
+  }
+  return migrated;
+}
+
+/**
+ * pinnedAt marks a chat the user pinned to the top of the chat list (own
+ * devices only, never told to peers). Nullable: no value is "not pinned".
+ */
+function addChatListPinColumns(sqlite: SQLiteOn3NStorage): boolean {
+  let migrated = false;
+  for (const table of ['group_chats', 'oto_chats']) {
+    if (!tableColumnNames(sqlite.db, table).includes('pinnedAt')) {
+      sqlite.db.exec(`ALTER TABLE ${table} ADD COLUMN pinnedAt INTEGER`);
+      migrated = true;
+    }
+  }
+  return migrated;
+}
+
 async function getSqliteDb({
   fs,
   fsLocal,
@@ -167,17 +199,23 @@ async function getSqliteDb({
     sqlite.db.exec(queryToCreateChatsDbV3);
     await saveLocally(sqlite);
     await chatsDbFile.updateXAttrs({
-      set: { [DATASET_META_ATTR]: { datasetVersion: 3, db: CHATS_DB_META_ATTR } },
+      set: { [DATASET_META_ATTR]: { datasetVersion: 5, db: CHATS_DB_META_ATTR } },
     });
   } else {
     let dirty = dropLegacyChatNameIndexes(sqlite);
     if (addLegacyChatSettingsColumns(sqlite)) {
       dirty = true;
     }
+    if (addChatPinnedColumns(sqlite)) {
+      dirty = true;
+    }
+    if (addChatListPinColumns(sqlite)) {
+      dirty = true;
+    }
     if (dirty) {
       await saveLocally(sqlite);
       await chatsDbFile.updateXAttrs({
-        set: { [DATASET_META_ATTR]: { datasetVersion: 3, db: CHATS_DB_META_ATTR } },
+        set: { [DATASET_META_ATTR]: { datasetVersion: 5, db: CHATS_DB_META_ATTR } },
       });
     }
   }
@@ -259,6 +297,8 @@ export async function chatsDb({
       {
         ...params,
         settings: { autoDeleteMessages: '0' },
+        pinnedMsgId: params.pinnedMsgId ?? null,
+        pinnedAt: params.pinnedAt ?? null,
         peerCAddr,
         createdAt: now,
         lastUpdatedAt: now,
@@ -303,6 +343,8 @@ export async function chatsDb({
       {
         ...chat,
         settings: { autoDeleteMessages: '0' },
+        pinnedMsgId: chat.pinnedMsgId ?? null,
+        pinnedAt: chat.pinnedAt ?? null,
         createdAt: now,
         lastUpdatedAt: now,
       },
@@ -350,7 +392,10 @@ export async function chatsDb({
    * canReceiveRegularMessages() reads, not a normalization of input.
    */
   async function addOTOChatRecord(chat: OTOChatTableFields): Promise<OTOChatDbEntry | undefined> {
-    const { insertParams, orderedColumns, orderedValues } = forTableInsert(chat, otoChatTabFields);
+    const { insertParams, orderedColumns, orderedValues } = forTableInsert(
+      { ...chat, pinnedMsgId: chat.pinnedMsgId ?? null, pinnedAt: chat.pinnedAt ?? null },
+      otoChatTabFields,
+    );
     try {
       sqlite.db.exec(
         `--sql
@@ -371,7 +416,10 @@ export async function chatsDb({
   async function addGroupChatRecord(chat: GroupChatTableFields): Promise<GroupChatDbEntry | undefined> {
     ensureAllAdminsAreInMembers(chat.admins, chat.members);
 
-    const { insertParams, orderedColumns, orderedValues } = forTableInsert(chat, groupChatTabFields);
+    const { insertParams, orderedColumns, orderedValues } = forTableInsert(
+      { ...chat, pinnedMsgId: chat.pinnedMsgId ?? null, pinnedAt: chat.pinnedAt ?? null },
+      groupChatTabFields,
+    );
     try {
       sqlite.db.exec(
         `--sql

@@ -34,6 +34,8 @@ export function chatViewFromOTOChatDbEntry(otoChatDbEntry: OTOChatDbEntry, optio
     settings = {
       autoDeleteMessages: '0',
     },
+    pinnedMsgId,
+    pinnedAt,
   } = otoChatDbEntry;
 
   return {
@@ -47,6 +49,8 @@ export function chatViewFromOTOChatDbEntry(otoChatDbEntry: OTOChatDbEntry, optio
     unread,
     lastMsg: lastMsg ? msgDbEntryToChatMessageView(lastMsg) : null,
     settings: settings!,
+    pinnedMsgId: pinnedMsgId ?? null,
+    pinnedAt: pinnedAt ?? null,
   };
 }
 
@@ -67,6 +71,8 @@ export function chatViewFromGroupChatDbEntry(
     settings = {
       autoDeleteMessages: '0',
     },
+    pinnedMsgId,
+    pinnedAt,
   } = groupChatDbEntry;
 
   return {
@@ -81,6 +87,8 @@ export function chatViewFromGroupChatDbEntry(
     unread,
     lastMsg: lastMsg ? msgDbEntryToChatMessageView(lastMsg) : null,
     settings: settings!,
+    pinnedMsgId: pinnedMsgId ?? null,
+    pinnedAt: pinnedAt ?? null,
   };
 }
 

@@ -57,6 +57,14 @@ export const otoChatTabFields: TransformDefinition<OTOChatTableFields> = {
       }
     },
   },
+  pinnedMsgId: {
+    toSQLValue: (v: string | null | undefined): string | null => ((typeof v === 'string') && v ? v : null),
+    fromSQLValue: (sv: SqlValue): string | null => ((typeof sv === 'string') && sv ? sv : null),
+  },
+  pinnedAt: {
+    toSQLValue: (v: number | null | undefined): number | null => pinnedAtOrNull(v),
+    fromSQLValue: (sv: SqlValue): number | null => pinnedAtOrNull(sv),
+  },
 };
 
 export const groupChatTabFields: TransformDefinition<GroupChatTableFields> = {
@@ -143,6 +151,14 @@ export const groupChatTabFields: TransformDefinition<GroupChatTableFields> = {
         return null;
       }
     },
+  },
+  pinnedMsgId: {
+    toSQLValue: (v: string | null | undefined): string | null => ((typeof v === 'string') && v ? v : null),
+    fromSQLValue: (sv: SqlValue): string | null => ((typeof sv === 'string') && sv ? sv : null),
+  },
+  pinnedAt: {
+    toSQLValue: (v: number | null | undefined): number | null => pinnedAtOrNull(v),
+    fromSQLValue: (sv: SqlValue): number | null => pinnedAtOrNull(sv),
   },
 };
 
@@ -282,3 +298,7 @@ export function searchPatternFor(searchText: string): string {
   return `%${escaped}%`;
 }
 
+/** A pin mark is a positive finite number; anything else is "not pinned". */
+function pinnedAtOrNull(v: unknown): number | null {
+  return ((typeof v === 'number') && Number.isFinite(v) && (v > 0)) ? v : null;
+}

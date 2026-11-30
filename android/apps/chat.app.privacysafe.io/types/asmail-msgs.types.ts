@@ -352,6 +352,24 @@ export interface UpdatedChatSettingsSysMsgData {
   };
 }
 
+export interface UpdatedPinnedMsgSysMsgData {
+  event: 'update:pinned';
+  value: {
+    pinnedMsgId: string | null;
+  };
+}
+
+/**
+ * The chat is pinned to the top of the chat list, or unpinned (null). Own
+ * devices only: never sent to peers, and ignored when it comes from one.
+ */
+export interface UpdatedChatPinSysMsgData {
+  event: 'update:chatPin';
+  value: {
+    pinnedAt: number | null;
+  };
+}
+
 export interface MemberLeftSysMsgData {
   /**
    * Sender of this message has left a chat.
@@ -618,6 +636,8 @@ export type ChatSystemMessageData =
   | DeleteMessageSysMsgData
   | UpdatedChatNameSysMsgData
   | UpdatedChatSettingsSysMsgData
+  | UpdatedPinnedMsgSysMsgData
+  | UpdatedChatPinSysMsgData
   | UpdatedMsgStatusSysMsgData
   | UpdatedMsgRecordSysMsgData
   | UpdatedMsgReactionSysMsgData

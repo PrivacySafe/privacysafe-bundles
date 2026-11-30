@@ -277,6 +277,18 @@ div {
 }
 
 [data-icon='host-outline-rounded'] {
-  --svg: url('../images/host-outline-rounded.svg');
+  --svg: url('../icons/host-outline-rounded.svg');
+}
+
+[data-icon='pinned'] {
+  --svg: url('../icons/tabler--pinned.svg');
+}
+
+[data-icon='pinned-filled'] {
+  --svg: url('../icons/tabler--pinned-filled.svg');
+}
+
+[data-icon='pinned-off'] {
+  --svg: url('../icons/tabler--pinned-off.svg');
 }
 

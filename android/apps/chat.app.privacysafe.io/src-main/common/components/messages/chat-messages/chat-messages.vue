@@ -17,9 +17,11 @@
 <script lang="ts" setup>
   import { computed } from 'vue';
   import dayjs from 'dayjs';
+  import { storeToRefs } from 'pinia';
   import { type Nullable, Ui3nLongPress as vUi3nLongPress, Ui3nList } from '@v1nt1248/3nclient-lib';
   import useChatMessages from './useChatMessages';
   import type { ChatListItemView, ChatMessageView, RegularMsgView } from '~/index';
+  import { useAppStore } from '@main/common/store/app.store';
   import ChatMessage from '../chat-message/chat-message.vue';
   import ChatMessageActions from '../chat-message/chat-message-actions.vue';
   import ReactionsDialog from '@main/common/components/dialogs/reactions-dialog.vue';
@@ -42,8 +44,23 @@
   const props = defineProps<ChatMessagesProps>();
   const emits = defineEmits<ChatMessagesEmits>();
 
+  const { isMobileMode } = storeToRefs(useAppStore());
+
   const chatId = computed(() => props.chat.chatId);
   const readonlyRef = computed(() => props.readonly);
+  const pinnedMsgId = computed(() => props.chat.pinnedMsgId ?? null);
+
+  function preventNativeTextSelection(ev: Event) {
+    if (isMobileMode.value) {
+      ev.preventDefault();
+    }
+  }
+
+  function preventNativeContextMenu(ev: MouseEvent) {
+    if (isMobileMode.value) {
+      ev.preventDefault();
+    }
+  }
 
   const processedMessages = computed(() =>
     Object.values(
@@ -85,7 +102,7 @@
     handleAction,
     handleSelectionReaction,
     checkIsOriginDevice,
-  } = useChatMessages(chatId, readonlyRef, emits);
+  } = useChatMessages(chatId, readonlyRef, emits, pinnedMsgId);
 
   function getPrevMsgSender(prevMsg: ChatMessageView) {
     const { chatMessageType, isIncomingMsg } = prevMsg;
@@ -101,7 +118,9 @@
   <div
     id="chat-messages"
     v-ui3n-long-press="{ handler: handleClickOnMessagesBlock, delay: 1000 }"
-    :class="$style.chatMessages"
+    :class="[$style.chatMessages, isMobileMode && $style.chatMessagesMobile]"
+    @selectstart="preventNativeTextSelection"
+    @contextmenu="preventNativeContextMenu"
     @click.right="handleClickOnMessagesBlock"
     @click="onMsgClick"
   >
@@ -189,6 +208,11 @@
     & > div {
       --ui3n-list-bg-color: transparent !important;
     }
+  }
+
+  .chatMessagesMobile {
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 
   .date {

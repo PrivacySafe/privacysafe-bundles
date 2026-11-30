@@ -20,6 +20,7 @@ import type { ChatDbEntry } from '../../types/index.ts';
 import { makeDbRecordException } from '../../utils/exceptions.ts';
 import { msgViewFromDbEntry } from './utils/_msgs-related-methods.ts';
 import {
+  chatIdOfChat,
   chatViewForGroupChat,
   chatViewForOTOChat,
   chatViewFromChatDbEntry,
@@ -62,6 +63,15 @@ export function makeChatQueries(ctx: ChatSrvCtx) {
     if (found) {
       return msgViewFromDbEntry(found, found.relatedMessage ?? undefined, ownAddr);
     }
+  }
+
+  async function getPinnedMessage(chatId: ChatIdObj): Promise<ChatMessageView | null> {
+    const chat = data.findChat(chatId);
+    const pinnedMsgId = chat?.pinnedMsgId;
+    if (!chat || !pinnedMsgId) {
+      return null;
+    }
+    return (await getMessage({ chatId: chatIdOfChat(chat), chatMessageId: pinnedMsgId })) ?? null;
   }
 
   async function getMessagesByChat(chatId: ChatIdObj): Promise<ChatMessageView[]> {
@@ -108,6 +118,7 @@ export function makeChatQueries(ctx: ChatSrvCtx) {
     getChat,
     findChatEntry,
     getMessage,
+    getPinnedMessage,
     getMessagesByChat,
     getMessagesPageByChat,
     searchMessagesInChat,

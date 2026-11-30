@@ -65,6 +65,8 @@ export const useMessagesStore = defineStore('messages', () => {
   const hasMoreOlder = ref(false);
   /** Guards against a stream of scroll events starting several loads at once */
   const isFetchingOlder = ref(false);
+  /** Whether the newest page of the current chat is being loaded */
+  const isFetchingMessages = ref(false);
 
   const currentChatMessages = computed(() =>
     Object.values(objOfCurrentChatMessages.value).sort((a, b) => a.timestamp - b.timestamp),
@@ -84,16 +86,25 @@ export const useMessagesStore = defineStore('messages', () => {
    */
   async function fetchMessages(): Promise<void> {
     if (!chatStore.currentChatId) {
+      isFetchingMessages.value = false;
       setCurrentChatMessages([]);
       return;
     }
 
-    const unread = chatsStore.getChatView(chatStore.currentChatId)?.unread ?? 0;
-    const limit = unread > MSGS_PAGE_SIZE ? unread + 50 : MSGS_PAGE_SIZE;
-    const { msgs, hasMoreOlder: more } = await chatService.getMessagesPageByChat(chatStore.currentChatId, { limit });
+    isFetchingMessages.value = true;
+    try {
+      const unread = chatsStore.getChatView(chatStore.currentChatId)?.unread ?? 0;
+      const limit = unread > MSGS_PAGE_SIZE ? unread + 50 : MSGS_PAGE_SIZE;
+      const { msgs, hasMoreOlder: more } = await chatService.getMessagesPageByChat(
+        chatStore.currentChatId,
+        { limit },
+      );
 
-    setCurrentChatMessages(msgs);
-    hasMoreOlder.value = more;
+      setCurrentChatMessages(msgs);
+      hasMoreOlder.value = more;
+    } finally {
+      isFetchingMessages.value = false;
+    }
   }
 
   /**
@@ -443,6 +454,7 @@ export const useMessagesStore = defineStore('messages', () => {
     recentReactions,
     hasMoreOlder,
     isFetchingOlder,
+    isFetchingMessages,
     fetchMessages,
     fetchOlderMessages,
     loadOlderUntilMessageIsLoaded,

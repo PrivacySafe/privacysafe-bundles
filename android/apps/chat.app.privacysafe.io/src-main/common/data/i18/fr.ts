@@ -407,6 +407,11 @@ export const fr = {
           unblock: 'Débloquer l’utilisateur',
           manage_blocks: 'Gérer les blocages',
           leave: 'Quitter et supprimer la discussion',
+          pin: 'Épingler en haut',
+          unpin: 'Désépingler',
+        },
+        error: {
+          pin: 'Impossible d’épingler ou de désépingler la discussion',
         },
       },
     },
@@ -596,6 +601,10 @@ export const fr = {
         folder_download: {
           title: 'Enregistrer le dossier',
         },
+        pin_replace: {
+          title: 'Message épinglé',
+          text: 'Un autre message est déjà épinglé dans cette discussion. Le remplacer ?',
+        },
       },
       input: {
         placeholder: {
@@ -606,8 +615,11 @@ export const fr = {
       menu: {
         reaction: 'Réagir',
         reply: 'Répondre',
+        continue: 'Continuer',
         copy: 'Copier',
         forward: 'Transférer',
+        pin: 'Épingler',
+        unpin: 'Désépingler',
         edit: 'Modifier',
         download: 'Télécharger',
         resend: 'Renvoyer',
@@ -639,6 +651,10 @@ export const fr = {
             'Les pièces jointes ne seront pas transférées : le message d’origine se trouve sur un autre appareil',
         },
       },
+      pinned: {
+        title: 'Message épinglé',
+        unpin: 'Désépingler le message',
+      },
       attachment: {
         not_available_on_this_device: 'La pièce jointe n’est pas disponible sur cet appareil',
         only_on_sending_device: 'Les pièces jointes ne sont pas disponibles sur cet appareil.',
@@ -654,6 +670,7 @@ export const fr = {
           file_notfound: 'Le fichier a peut-être été supprimé ou déplacé',
           file_download: 'Les fichiers/dossiers téléchargés ont peut-être été supprimés ou déplacés',
           original_not_reachable: 'Le message d’origine est trop ancien dans l’historique ou a été supprimé',
+          pin: 'Impossible de mettre à jour le message épinglé',
         },
       },
       btn: {

@@ -42,6 +42,7 @@
   import ChatAvatar from '@main/common/components/chat/chat-avatar.vue';
   import RecordingQuote from '@main/common/components/messages/chat-message/chat-message-recording/recording-quote.vue';
   import CustomScrollbarHorizontal from '@main/common/components/ui/custom-scrollbar-horizontal.vue';
+  import ChatPinnedMessage from '@main/common/components/chat/chat-pinned-message.vue';
 
   const vUi3nHtml = Ui3nHtml;
   const vUi3nClickOutside = Ui3nClickOutside;
@@ -99,6 +100,9 @@
     sendMessage,
     setFoundMessages,
     scrollToMessage,
+    pinnedMessage,
+    scrollToPinnedMessage,
+    unpinPinnedMessage,
     doAfterMount,
     doBeforeRouteUpdate,
     doBeforeUnMount,
@@ -126,6 +130,13 @@
       <ui3n-drop-files @select="addFilesViaDnD">
         <div :class="$style.body">
           <div :class="$style.messagesWrapper">
+            <chat-pinned-message
+              v-if="currentChat?.pinnedMsgId"
+              :msg="pinnedMessage"
+              @open="scrollToPinnedMessage"
+              @unpin="unpinPinnedMessage"
+            />
+
             <div :class="$style.messages">
               <chat-messages
                 v-if="currentChatMessages && currentChat"
@@ -487,12 +498,15 @@
     flex-basis: calc(100% - 66px);
     min-height: 0;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .messages {
     position: relative;
     width: 100%;
-    height: calc(100% - 4px);
+    flex: 1;
+    min-height: 0;
   }
 
   .actions {

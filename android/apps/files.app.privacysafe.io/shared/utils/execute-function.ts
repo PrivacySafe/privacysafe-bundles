@@ -17,10 +17,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { sleep } from '../../shared/utils/processes/sleep.ts';
 import { makeLogger } from './logger.ts';
+import { type CancelSignal, makeCancelController } from './cancel-signal.ts';
 
 const log = makeLogger('ExecuteFunc');
 
-type ExtractArgs<F> = F extends (signal: AbortSignal, ...args: infer P) => any
+type ExtractArgs<F> = F extends (signal: CancelSignal, ...args: infer P) => any
   ? P
   : F extends (...args: infer P) => any
     ? P
@@ -102,7 +103,8 @@ export async function executeFunc<F extends (...args: any[]) => any, V = Awaited
   let lastError: any;
 
   for (let attempt = 1; attempt <= totalAttempts; attempt++) {
-    const controller = new AbortController();
+    // Not AbortController: the deno component on Android has none (cancel-signal.ts).
+    const controller = makeCancelController();
     let tOut: ReturnType<typeof setTimeout> | null = null;
     let result: Awaited<ReturnType<F>>;
 

@@ -75,6 +75,8 @@ export type SyncEntityType = 'chat' | 'msg';
 export type SyncAspect =
   | 'name'
   | 'settings'
+  | 'pinned'
+  | 'listPin'
   | 'members'
   | 'admins'
   | 'status'

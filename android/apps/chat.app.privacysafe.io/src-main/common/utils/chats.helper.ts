@@ -41,6 +41,7 @@ import { makeLogger } from '@shared/logger';
 const log = makeLogger('ChatsHelper');
 
 /**
+ * @param entity is the file or folder to describe for the attachment.
  * @param name is the name to show for the attachment, when it is not the
  * entity's own. A pasted file is stored before it can be attached at all, and
  * the stored item's name is made of an id rather than anything worth showing.
@@ -242,6 +243,7 @@ export function getMessageActions(
   t: (txt: string) => string,
   readonly?: boolean,
   isOriginDevice = true,
+  pinnedMsgId?: string | null,
 ): Omit<ChatMessageAction, 'conditions'>[] {
   const { isIncomingMsg, status, timestamp } = msg;
   const messageType = isIncomingMsg ? 'incoming' : 'outgoing';
@@ -281,10 +283,20 @@ export function getMessageActions(
 
       return isAllowedAction;
     })
-    .map(item => ({
-      ...item,
-      title: t(item.title),
-    }));
+    .map(item => {
+      if (item.id === 'pin') {
+        const isPinned = !!pinnedMsgId && (msg.chatMessageId === pinnedMsgId);
+        return {
+          ...item,
+          title: t(isPinned ? 'chat.message.menu.unpin' : 'chat.message.menu.pin'),
+          icon: { ...item.icon, name: isPinned ? 'pinned-off' : 'pinned' },
+        };
+      }
+      return {
+        ...item,
+        title: t(item.title),
+      };
+    });
 }
 
 export function makeChatException(fields: Partial<ChatException>): ChatException {

@@ -406,6 +406,11 @@ export const en = {
           unblock: 'Unblock User',
           manage_blocks: 'Manage Blocks',
           leave: 'Leave and Delete Chat',
+          pin: 'Pin to Top',
+          unpin: 'Unpin',
+        },
+        error: {
+          pin: 'Could not pin or unpin the chat',
         },
       },
     },
@@ -595,6 +600,10 @@ export const en = {
         folder_download: {
           title: 'Save the folder',
         },
+        pin_replace: {
+          title: 'Pinned Message',
+          text: 'Another message is already pinned in this chat. Replace it?',
+        },
       },
       input: {
         placeholder: {
@@ -605,8 +614,11 @@ export const en = {
       menu: {
         reaction: 'Reaction',
         reply: 'Reply',
+        continue: 'Continue',
         copy: 'Copy',
         forward: 'Forward',
+        pin: 'Pin',
+        unpin: 'Unpin',
         edit: 'Edit',
         download: 'Download',
         resend: 'Resend',
@@ -637,6 +649,10 @@ export const en = {
           no_attachments: 'Attachments will not be forwarded: the original message is on another device',
         },
       },
+      pinned: {
+        title: 'Pinned message',
+        unpin: 'Unpin message',
+      },
       attachment: {
         not_available_on_this_device: 'Attachment is not available on this device',
         only_on_sending_device: 'Attachments are not available on this device',
@@ -658,6 +674,7 @@ export const en = {
           file_notfound: 'The file may have been deleted or moved',
           file_download: 'The downloaded files/folders may have been deleted or moved',
           original_not_reachable: 'The original message is too far back in the history or was deleted',
+          pin: 'Could not update the pinned message',
         },
       },
       btn: {

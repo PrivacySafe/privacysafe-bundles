@@ -33,6 +33,8 @@ import type {
   UpdateAdminsSysMsgData,
   UpdatedChatNameSysMsgData,
   UpdatedChatSettingsSysMsgData,
+  UpdatedPinnedMsgSysMsgData,
+  UpdatedChatPinSysMsgData,
   UpdatedMsgBodySysMsgData,
   UpdatedMsgReactionSysMsgData,
   UpdatedMsgRecordSysMsgData,
@@ -61,6 +63,8 @@ import {
   recordDeletion,
   type SyncToken,
 } from './sync-versions.ts';
+import { clearPinnedMessage, clearPinnedMessageIfDeleted } from './chat-pinning.ts';
+import { isValidPinnedAt, writeChatPinnedAt } from './chat-list-pinning.ts';
 
 /**
  * Processes incoming synchronization messages (ghost messages) from other devices
@@ -598,6 +602,63 @@ async function handleSystemSync({
       break;
     }
 
+    case 'update:chatPin': {
+      // The user's own choice of where the chat sits in the list: no record in
+      // the chat's history, and only ever from the user's own devices.
+      const pinnedAt = (chatSystemData as UpdatedChatPinSysMsgData).value?.pinnedAt;
+      const chat = db.findChat(chatId);
+      if (!chat || !isValidPinnedAt(pinnedAt)) {
+        break;
+      }
+      await applyIfNewer({ db, entityType: 'chat', entityId: chatKey, aspect: 'listPin', token }, async () => {
+        const updatedChat = await writeChatPinnedAt(db, chat, pinnedAt);
+        if (updatedChat) {
+          emit.chat.updated(updatedChat);
+        }
+      });
+      break;
+    }
+
+    case 'update:pinned': {
+      const { value } = chatSystemData as UpdatedPinnedMsgSysMsgData;
+      const pinnedMsgId = value?.pinnedMsgId ?? null;
+      const chat = db.findChat(chatId);
+      if (!chat) {
+        break;
+      }
+
+      const applyPinned = async (): Promise<void> => {
+        const updatedChat = chat.isGroupChat
+          ? await db.updateGroupChatRecord(chatId.chatId, { pinnedMsgId })
+          : await db.updateOTOChatRecord(chatId.chatId, { pinnedMsgId });
+        if (updatedChat) {
+          emit.chat.updated(updatedChat);
+        }
+      };
+
+      if (pinnedMsgId === null) {
+        await applyIfNewer({ db, entityType: 'chat', entityId: chatKey, aspect: 'pinned', token }, applyPinned);
+        break;
+      }
+
+      if (typeof pinnedMsgId !== 'string') {
+        break;
+      }
+      if (isRecordDeletedLater(db, chatId, pinnedMsgId, token)) {
+        break;
+      }
+      const msg = await db.getMessage({ chatId, chatMessageId: pinnedMsgId });
+      if (!msg) {
+        await bufferOrphanedSyncAwaitingRecord(db, chatId, pinnedMsgId, syncMsg, resync);
+        return;
+      }
+      if (msg.chatMessageType !== 'regular') {
+        break;
+      }
+      await applyIfNewer({ db, entityType: 'chat', entityId: chatKey, aspect: 'pinned', token }, applyPinned);
+      break;
+    }
+
     case 'update:members': {
       const { value } = chatSystemData as UpdateMembersSysMsgData;
       const chat = db.findChat(chatId);
@@ -654,6 +715,11 @@ async function handleSystemSync({
           await removeMsgBytes(db, filesStore, value.oneMessage, msg);
         }
         emit.message.removed(value.oneMessage);
+        await clearPinnedMessageIfDeleted(
+          { data: db, emit },
+          chatId,
+          [value.oneMessage.chatMessageId],
+        );
       } else if (value.multipleMessages) {
         for (const msgId of value.multipleMessages.chatMsgIds) {
           await recordDeletion(db, 'msg', msgEntityId(chatId, msgId.chatMessageId), token);
@@ -663,6 +729,11 @@ async function handleSystemSync({
           }
         }
         emit.message.removedMultiple(value.multipleMessages.chatMsgIds);
+        await clearPinnedMessageIfDeleted(
+          { data: db, emit },
+          chatId,
+          value.multipleMessages.chatMsgIds.map(id => id.chatMessageId),
+        );
       } else if (value.allInChat) {
         // History clearing wipes an open-ended set of messages, so a single
         // chat-wide marker stands in for per-message tombstones.
@@ -672,6 +743,7 @@ async function handleSystemSync({
           await removeMsgDataNotInDB(msgsDataToRm, filesStore);
         }
         emit.chat.allMsgsRemoved(value.allInChat);
+        await clearPinnedMessage({ data: db, emit }, chatId);
       }
       break;
     }

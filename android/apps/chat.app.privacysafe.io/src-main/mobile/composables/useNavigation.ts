@@ -20,12 +20,18 @@ import { APP_ROUTES } from '@main/mobile/constants';
 import type { RouteChat } from '@main/mobile/types';
 import { ChatIdObj, ChatMessageId } from '~/asmail-msgs.types.ts';
 
+const CHAT_ROUTE_NAMES: readonly string[] = [
+  APP_ROUTES.CHAT,
+  APP_ROUTES.CHAT_INFO,
+  APP_ROUTES.MESSAGE_INFO,
+];
+
 export function useNavigation() {
   const route = useRoute();
   const router = useRouter();
 
   const currentChatId = computed(() => {
-    if (route.name !== 'chat') {
+    if (!route.name || !CHAT_ROUTE_NAMES.includes(route.name as string)) {
       return null;
     }
 
@@ -65,6 +71,66 @@ export function useNavigation() {
     };
 
     return router.push(newRouteData);
+  }
+
+  async function navigateToChatInfo(): Promise<void> {
+    const { chatId, chatType } = route.params as RouteChat['params'];
+    if (!chatId || !chatType) {
+      return;
+    }
+
+    await router.push({
+      name: APP_ROUTES.CHAT_INFO,
+      params: {
+        chatType,
+        chatId,
+      },
+    });
+  }
+
+  async function navigateToMessageInfo(chatMessageId: string): Promise<void> {
+    const { chatId, chatType } = route.params as RouteChat['params'];
+    if (!chatId || !chatType || !chatMessageId) {
+      return;
+    }
+
+    await router.push({
+      name: APP_ROUTES.MESSAGE_INFO,
+      params: {
+        chatType,
+        chatId,
+        chatMessageId,
+      },
+    });
+  }
+
+  async function returnToChat(): Promise<void> {
+    if (router.options.history.state.back) {
+      router.back();
+      return;
+    }
+
+    const { chatId, chatType } = route.params as RouteChat['params'];
+    if (!chatId || !chatType) {
+      await navigateToChats();
+      return;
+    }
+
+    await router.replace({
+      name: APP_ROUTES.CHAT,
+      params: {
+        chatType,
+        chatId,
+      },
+    });
+  }
+
+  function closeChatInfo(): Promise<void> {
+    return returnToChat();
+  }
+
+  function closeMessageInfo(): Promise<void> {
+    return returnToChat();
   }
 
   function getChatIdFromRoute(params?: RouteChat['params']): ChatIdObj | undefined {
@@ -126,6 +192,10 @@ export function useNavigation() {
     isCurrentChatGroup,
     navigateToChats,
     navigateToChat,
+    navigateToChatInfo,
+    navigateToMessageInfo,
+    closeChatInfo,
+    closeMessageInfo,
     getChatIdFromRoute,
     getForwardedMsgIdFromRoute,
     getIncomingCallParamsFromRoute,

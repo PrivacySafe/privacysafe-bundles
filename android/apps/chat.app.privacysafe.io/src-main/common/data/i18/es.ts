@@ -407,6 +407,11 @@ export const es = {
           unblock: 'Desbloquear usuario',
           manage_blocks: 'Gestionar bloqueos',
           leave: 'Salir y eliminar el chat',
+          pin: 'Fijar arriba',
+          unpin: 'Desfijar',
+        },
+        error: {
+          pin: 'No se pudo fijar o desfijar el chat',
         },
       },
     },
@@ -597,6 +602,10 @@ export const es = {
         folder_download: {
           title: 'Guardar la carpeta',
         },
+        pin_replace: {
+          title: 'Mensaje fijado',
+          text: 'Ya hay otro mensaje fijado en este chat. ¿Reemplazarlo?',
+        },
       },
       input: {
         placeholder: {
@@ -607,8 +616,11 @@ export const es = {
       menu: {
         reaction: 'Reaccionar',
         reply: 'Responder',
+        continue: 'Continuar',
         copy: 'Copiar',
         forward: 'Reenviar',
+        pin: 'Fijar',
+        unpin: 'Desfijar',
         edit: 'Editar',
         download: 'Descargar',
         resend: 'Volver a enviar',
@@ -639,6 +651,10 @@ export const es = {
           no_attachments: 'Los archivos adjuntos no se reenviarán: el mensaje original está en otro dispositivo',
         },
       },
+      pinned: {
+        title: 'Mensaje fijado',
+        unpin: 'Desfijar mensaje',
+      },
       attachment: {
         not_available_on_this_device:
           'El archivo adjunto no está disponible en este dispositivo',
@@ -655,6 +671,7 @@ export const es = {
           file_notfound: 'Es posible que el archivo se haya eliminado o movido',
           file_download: 'Es posible que los archivos o las carpetas descargados se hayan eliminado o movido',
           original_not_reachable: 'El mensaje original está demasiado atrás en el historial o ha sido eliminado',
+          pin: 'No se pudo actualizar el mensaje fijado',
         },
       },
       btn: {

@@ -93,7 +93,7 @@ isNewerToken(incoming, stored):
 
 | Сущность | Аспекты |
 |---|---|
-| `chat` | `name`, `settings`, `members`, `admins`, `status`, `deleted`, `historyCleared` |
+| `chat` | `name`, `settings`, `pinned`, `listPin`, `members`, `admins`, `status`, `deleted`, `historyCleared` |
 | `msg` | `body`, `reactions`, `status`, `deleted` |
 
 Идентификаторы: `chatEntityId()` = `g/<chatId>` либо `s/<peerCAddr>`; `msgEntityId()` =
@@ -372,6 +372,8 @@ flowchart TB
 |---|---|---|
 | `update:chatName` | `chat.name` | плюс видимая запись в истории (`addVisibleSystemSyncMsg`) |
 | `update:settings` | `chat.settings` | то же |
+| `update:pinned` | `chat.pinned` | `pinnedMsgId`; видимой записи в истории нет, пиру не отправляется |
+| `update:chatPin` | `chat.listPin` | `pinnedAt` (закрепление чата в списке); видимой записи нет, пиру не отправляется, от пира игнорируется |
 | `update:members` | `chat.members` | то же |
 | `update:admins` | `chat.admins` | то же |
 | `accept:invitation` | `chat.status` | — |

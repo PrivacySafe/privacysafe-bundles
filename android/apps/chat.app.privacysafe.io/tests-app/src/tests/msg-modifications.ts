@@ -181,6 +181,90 @@ describe(`Message Modifications`, () => {
 
   });
 
+  describe(`Message Pinning`, () => {
+
+    itCond(`only one message can be pinned and deleting it clears the pin`, async () => {
+      const sndUserAddr = await w3n.testStand.idOfTestUser(2);
+      const chatIdValue = uniqueName('pin-msg-test');
+
+      const groupChatId = await chatService.createGroupChat({
+        chatId: chatIdValue,
+        name: uniqueName('Pin Msg Test Group'),
+        members: {
+          [sndUserAddr]: { hasAccepted: false },
+        },
+      });
+
+      const { chatMessageId: msgId1 } = generateChatMessageId();
+      const { chatMessageId: msgId2 } = generateChatMessageId();
+      await chatService.sendRegularMessage({
+        chatId: groupChatId,
+        chatMessageId: msgId1,
+        text: `First pinned message ${Date.now()}`,
+        files: undefined,
+        relatedMessage: undefined,
+      });
+      await chatService.sendRegularMessage({
+        chatId: groupChatId,
+        chatMessageId: msgId2,
+        text: `Second pinned message ${Date.now()}`,
+        files: undefined,
+        relatedMessage: undefined,
+      });
+
+      await chatService.setPinnedMessage(groupChatId, msgId1);
+      let pinnedMsg = await chatService.getPinnedMessage(groupChatId);
+      expect(pinnedMsg?.chatMessageId)
+        .withContext(`the first message should be pinned`)
+        .toBe(msgId1);
+
+      await chatService.setPinnedMessage(groupChatId, msgId2);
+      pinnedMsg = await chatService.getPinnedMessage(groupChatId);
+      expect(pinnedMsg?.chatMessageId)
+        .withContext(`pinning another message should replace the first one`)
+        .toBe(msgId2);
+
+      await chatService.deleteMessage({ chatId: groupChatId, chatMessageId: msgId2 }, false);
+      pinnedMsg = await chatService.getPinnedMessage(groupChatId);
+      expect(pinnedMsg)
+        .withContext(`deleting the pinned message should clear the pin`)
+        .toBeNull();
+      const chat = await chatService.getChat(groupChatId);
+      expect(chat?.pinnedMsgId ?? null)
+        .withContext(`chat should not keep a deleted pinned message id`)
+        .toBeNull();
+    }, 40000);
+
+    itCond(`clearing history clears the pinned message`, async () => {
+      const sndUserAddr = await w3n.testStand.idOfTestUser(2);
+      const chatIdValue = uniqueName('pin-history-test');
+
+      const groupChatId = await chatService.createGroupChat({
+        chatId: chatIdValue,
+        name: uniqueName('Pin History Test Group'),
+        members: {
+          [sndUserAddr]: { hasAccepted: false },
+        },
+      });
+
+      const { chatMessageId } = generateChatMessageId();
+      await chatService.sendRegularMessage({
+        chatId: groupChatId,
+        chatMessageId,
+        text: `Pinned message before clearing history ${Date.now()}`,
+        files: undefined,
+        relatedMessage: undefined,
+      });
+      await chatService.setPinnedMessage(groupChatId, chatMessageId);
+
+      await chatService.deleteMessagesInChat(groupChatId, false);
+      expect(await chatService.getPinnedMessage(groupChatId))
+        .withContext(`clearing history should clear the pin`)
+        .toBeNull();
+    }, 40000);
+
+  });
+
   describe(`Message Deletion`, () => {
 
     itCond(`deleteMessage() should remove single message`, async () => {

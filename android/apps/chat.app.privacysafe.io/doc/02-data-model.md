@@ -90,7 +90,7 @@ xattr теряется. Поэтому все решения — и «созда
 | `thumbnails` | там же | (версии нет, только наличие таблицы) |
 | `sync_versions` | там же | (версии нет) |
 | `pending_sync_msgs` | там же | (версии нет) |
-| `group_chats` / `oto_chats` | `getSqliteDb` в [chats-db.ts](../src-deno/dataset/chats-db.ts) | `{datasetVersion: 3, db: 'chats'}` |
+| `group_chats` / `oto_chats` | `getSqliteDb` в [chats-db.ts](../src-deno/dataset/chats-db.ts) | `{datasetVersion: 5, db: 'chats'}` |
 
 Фиксапы при открытии, все устроены так, что не могут испортить данные:
 
@@ -104,6 +104,14 @@ xattr теряется. Поэтому все решения — и «созда
   чатов обязателен — строка с `NULL settings` роняет отправку сообщения. `ADD COLUMN` с
   константным `DEFAULT` строк не переписывает. Заодно досоздаются индексы `*_lifetime`
   (`CREATE INDEX IF NOT EXISTS`) — старый мигратор их не создавал;
+- **колонка `pinnedMsgId` в обеих таблицах чатов** (`addChatPinnedColumns` в
+  [chats-db.ts](../src-deno/dataset/chats-db.ts)): nullable-ссылка на закреплённое сообщение,
+  добавлена для баз, созданных до появления закрепления. Отсутствие значения означает «в чате
+  ничего не закреплено»;
+- **колонка `pinnedAt` в обеих таблицах чатов** (`addChatListPinColumns` в
+  [chats-db.ts](../src-deno/dataset/chats-db.ts)): метка закрепления чата вверху списка — sync-штамп
+  момента закрепления, `NULL` — чат не закреплён. Закреплённые чаты идут первыми, по убыванию
+  метки; синхронизируется только между своими устройствами (аспект `listPin`);
 - таблица `orphaned_messages` версии 2 гарантированно была пустой (её `INSERT` всегда падал),
   поэтому при `datasetVersion !== 3` она просто пересоздаётся (здесь xattr использовать можно:
   худший исход его потери — пересоздание заведомо пустой таблицы);
@@ -202,7 +210,7 @@ DDL и обоснование — [msgs-db.ts:141-166](../src-deno/dataset/msgs-
 |---|---|
 | `entityType` | `chat` \| `msg` |
 | `entityId` | `g/<chatId>` / `s/<peerCAddr>` для чата, `<chatKey>/<chatMessageId>` для сообщения ([sync-versions.ts:51-57](../src-deno/services/chat-service/utils/sync-versions.ts#L51-L57)) |
-| `aspect` | `name`, `settings`, `members`, `admins`, `status`, `body`, `reactions`, `deleted`, `historyCleared` ([msgs-db.types.ts:71-88](../src-deno/types/msgs-db.types.ts#L71-L88)) |
+| `aspect` | `name`, `settings`, `pinned`, `listPin`, `members`, `admins`, `status`, `body`, `reactions`, `deleted`, `historyCleared` ([msgs-db.types.ts:71-88](../src-deno/types/msgs-db.types.ts#L71-L88)) |
 | `ts`, `deviceId` | токен упорядочивания (гибридные логические часы + id устройства) |
 | `tombstonedAt` | заполняется только у «надгробий» (`deleted`, `historyCleared`) |
 
@@ -364,6 +372,8 @@ erDiagram
     INTEGER createdAt
     INTEGER lastUpdatedAt
     TEXT settings "JSON"
+    TEXT pinnedMsgId
+    INTEGER pinnedAt
   }
   oto_chats {
     TEXT peerCAddr PK
@@ -373,6 +383,8 @@ erDiagram
     INTEGER createdAt
     INTEGER lastUpdatedAt
     TEXT settings "JSON"
+    TEXT pinnedMsgId
+    INTEGER pinnedAt
   }
   messages {
     TEXT chatMessageId PK

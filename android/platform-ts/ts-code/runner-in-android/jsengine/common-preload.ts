@@ -35,3 +35,4 @@ import { patchConsoleError, patchConsoleLog } from "./patches";
 })();
 
 import 'core-js/actual';
+import 'fast-text-encoding';

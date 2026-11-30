@@ -24,6 +24,7 @@ import { removeMessagesFromInboxBatch } from '../../../utils/inbox-utils.ts';
 import { chatIdOfChat, recipientsInChat } from './_chats-related-methods.ts';
 import { sendSystemMessage, makeDeleteMessagePhantom, queueSyncPhantom } from '../../mail-sending-service/index.ts';
 import { chatEntityId, msgEntityId } from './sync-versions.ts';
+import { clearPinnedMessage, clearPinnedMessageIfDeleted } from './chat-pinning.ts';
 
 export async function msgDeletion({
   data,
@@ -112,6 +113,12 @@ export async function msgDeletion({
     // change local data
     await removeMsgBytes(data, filesStore, id, msg);
     emit.message.removed(id);
+    await clearPinnedMessageIfDeleted(
+      { data, emit },
+      id.chatId,
+      [id.chatMessageId],
+      { sync: { ownAddr, getAppDeviceId, nextSyncStamp } },
+    );
 
     // Sync this deletion to the user's other devices regardless of
     // deleteForEveryone - it's a local DB change and must be replicated even
@@ -173,6 +180,12 @@ export async function msgDeletion({
 
     if (deleted.length > 0) {
       emit.message.removedMultiple(deleted);
+      await clearPinnedMessageIfDeleted(
+        { data, emit },
+        chatId,
+        deleted.map(id => id.chatMessageId),
+        { sync: { ownAddr, getAppDeviceId, nextSyncStamp } },
+      );
     }
 
     if (syncOwnDevices && deleted.length > 0) {
@@ -249,6 +262,11 @@ export async function msgDeletion({
       await removeMsgDataNotInDB(msgsDataToRm, filesStore);
     }
     emit.chat.allMsgsRemoved(chatId);
+    await clearPinnedMessage(
+      { data, emit },
+      chatId,
+      { sync: { ownAddr, getAppDeviceId, nextSyncStamp } },
+    );
 
     // No per-message tombstones here: history clearing wipes an open-ended set
     // of messages, so a single chat-wide marker covers a phantom of any message
@@ -330,6 +348,11 @@ export async function msgDeletion({
 
       await removeMsgBytes(data, filesStore, id, msg);
       emit.message.removed(id);
+      await clearPinnedMessageIfDeleted(
+        { data, emit },
+        chatId,
+        [chatMessageId],
+      );
       return;
     }
 
@@ -362,6 +385,11 @@ export async function msgDeletion({
       const { deleted } = await partitionDeletionOutcomes(attempted, removeMsgsPr);
       if (deleted.length > 0) {
         emit.message.removedMultiple(deleted);
+        await clearPinnedMessageIfDeleted(
+          { data, emit },
+          chatId,
+          deleted.map(id => id.chatMessageId),
+        );
       }
       return;
     }

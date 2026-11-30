@@ -66,6 +66,7 @@ export default function useChatMessages(
   chatId: ComputedRef<string>,
   readonly: ComputedRef<boolean>,
   emits: ChatMessagesEmits,
+  pinnedMsgId: ComputedRef<string | null | undefined>,
 ) {
   const router = useRouter();
 
@@ -83,8 +84,8 @@ export default function useChatMessages(
   const { chatList } = storeToRefs(chatsStore);
   const { createNewOneToOneChat } = chatsStore;
   const chatStore = useChatStore();
-  const { currentChatId } = storeToRefs(chatStore);
-  const { sendMessageInChat } = chatStore;
+  const { currentChatId, currentChat } = storeToRefs(chatStore);
+  const { sendMessageInChat, setPinnedMessage } = chatStore;
 
   const messagesStore = useMessagesStore();
   const { currentChatMessages, selectedMessages, recentReactions } = storeToRefs(messagesStore);
@@ -162,7 +163,7 @@ export default function useChatMessages(
     if (msg && msg.chatMessageType !== 'system' && msg.chatMessageType !== 'invitation') {
       msgActionsMenuProps.value = {
         open: true,
-        actions: getMessageActions(msg, t, readonly.value, checkIsOriginDevice(msg)),
+        actions: getMessageActions(msg, t, readonly.value, checkIsOriginDevice(msg), pinnedMsgId.value),
         msg,
       };
     }
@@ -444,6 +445,29 @@ export default function useChatMessages(
     selectMessage(chatMessageId);
   }
 
+  async function togglePinned(chatMessageId: string) {
+    const currentPinnedId = currentChat.value?.pinnedMsgId ?? null;
+    if (currentPinnedId === chatMessageId) {
+      await setPinnedMessage(null);
+      return;
+    }
+
+    if (currentPinnedId) {
+      const res = await dialog.$openDialog<boolean>(ConfirmationDialog, {
+        dialogText: t('chat.message.dialog.pin_replace.text'),
+        dialogProps: {
+          title: t('chat.message.dialog.pin_replace.title'),
+          ...(isMobileMode.value && { width: 300 }),
+        },
+      });
+      if (res.event !== 'confirm') {
+        return;
+      }
+    }
+
+    await setPinnedMessage(chatMessageId);
+  }
+
   function showMsgInfo(chatMessageId: string) {
     const msg = getMessageFromCurrentChat(chatMessageId);
     msg && emits('show:info', msg);
@@ -606,7 +630,9 @@ export default function useChatMessages(
 
   const messageActions: Partial<Record<ChatMessageActionType, (chatMessageId: string) => void | Promise<void>>> = {
     reaction: openReactionDialog,
+    continue: replyMsg,
     copy: copyMsgText,
+    pin: togglePinned,
     delete_message: deleteMsg,
     select: startSelectionMode,
     info: showMsgInfo,

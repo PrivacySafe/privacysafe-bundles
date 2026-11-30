@@ -58,6 +58,13 @@ export const chatMenuItems: ChatMenuItem[] = [
     chatTypes: ['single', 'group'],
   },
   {
+    // Shown as Unpin, with its own icon, for a pinned chat (useChatHeaderActions).
+    icon: 'pinned',
+    action: 'chat:pin',
+    text: 'chat.action.menu.txt.pin',
+    chatTypes: ['single', 'group'],
+  },
+  {
     icon: 'round-refresh',
     action: 'chat:refresh',
     text: 'chat.action.menu.txt.refresh',
@@ -196,6 +203,12 @@ export const messageActions: ChatMessageAction[] = [
     conditions: ['incoming:sent,read::'],
   },
   {
+    id: 'continue',
+    icon: { name: 'outline-reply' },
+    title: 'chat.message.menu.continue',
+    conditions: ['outgoing:sent,read::'],
+  },
+  {
     id: 'copy',
     icon: { name: 'round-content-copy' },
     title: 'chat.message.menu.copy',
@@ -207,6 +220,13 @@ export const messageActions: ChatMessageAction[] = [
     icon: { name: 'outline-forward' },
     title: 'chat.message.menu.forward',
     conditions: ['incoming:::', 'outgoing:sent,read,error,canceled::'],
+  },
+  {
+    id: 'pin',
+    icon: { name: 'pinned' },
+    title: 'chat.message.menu.pin',
+    conditions: [':::'],
+    allowInReadonlyMode: true,
   },
   {
     id: 'edit',

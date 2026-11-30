@@ -18,6 +18,8 @@
 import { createRouter, createWebHashHistory, RouteRecordRaw } from 'vue-router';
 import Chats from '@main/mobile/pages/chats.vue';
 import Chat from '@main/mobile/pages/chat.vue';
+import ChatInfo from '@main/mobile/pages/chat-info.vue';
+import ChatMessageInfo from '@main/mobile/pages/chat-message-info.vue';
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/chats' },
@@ -31,7 +33,19 @@ const routes: RouteRecordRaw[] = [
     path: '/chat/:chatType/:chatId',
     name: 'chat',
     component: Chat,
-  }
+    children: [
+      {
+        path: 'info',
+        name: 'chat-info',
+        component: ChatInfo,
+      },
+      {
+        path: 'message-info/:chatMessageId',
+        name: 'chat-message-info',
+        component: ChatMessageInfo,
+      },
+    ],
+  },
 ];
 
 export const router = createRouter({

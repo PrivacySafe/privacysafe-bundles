@@ -40,7 +40,7 @@
   const chatMessagesVal = computed(() => props.messages);
   const blockingIcon = computed(() => blockingIconFor(props.blockingState));
 
-  const { navigateToChats } = useNavigation();
+  const { navigateToChats, navigateToChatInfo } = useNavigation();
 
   const emits = defineEmits<ChatHeaderEmits>();
 
@@ -71,6 +71,7 @@
     messages: chatMessagesVal,
     goToChats,
     isMobileMode: true,
+    openChatInfo: navigateToChatInfo,
     emits,
   });
 

@@ -100,6 +100,14 @@ export const useChatsStore = defineStore('chats', () => {
         isNameDuplicated: countsByName[c.displayName] > 1,
       }))
       .sort((a, b) => {
+        // Pinned chats stay on top in the order they were pinned in, the
+        // latest first, whatever happens in them; only the rest follow
+        // the activity.
+        const pA = a.pinnedAt ?? 0;
+        const pB = b.pinnedAt ?? 0;
+        if (pA || pB) {
+          return pB - pA;
+        }
         const tA = a.lastMsg?.timestamp || a.createdAt;
         const tB = b.lastMsg?.timestamp || b.createdAt;
         return tB - tA;
@@ -333,6 +341,20 @@ export const useChatsStore = defineStore('chats', () => {
   function noteBackendVerdict(err: unknown): void {
     if (isBackendUnreachable(err)) {
       appStore.backendState = 'unreachable';
+    }
+  }
+
+  async function setChatPinned(chatId: ChatIdObj, pinned: boolean): Promise<boolean> {
+    try {
+      await chatService.setChatPinned(chatId, pinned);
+      return true;
+    } catch (err) {
+      log.error(`Failed to ${pinned ? 'pin' : 'unpin'} chat ${chatId.chatId}`, err);
+      $createNotice({
+        type: 'error',
+        content: t('chat.action.menu.error.pin'),
+      });
+      return false;
     }
   }
 
@@ -608,6 +630,7 @@ export const useChatsStore = defineStore('chats', () => {
     createNewOneToOneChat,
     createNewGroupChat,
     acceptChatInvitation,
+    setChatPinned,
     updateChatItemInList,
     recordCallCancelledByCaller,
     clearIncomingCallsData,

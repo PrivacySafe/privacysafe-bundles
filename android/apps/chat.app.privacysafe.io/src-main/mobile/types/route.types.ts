@@ -20,3 +20,13 @@ export interface RouteChat {
     fwdMsgId?: string;
   };
 }
+
+export interface RouteChatInfo {
+  name: 'chat-info';
+  params: RouteChat['params'];
+}
+
+export interface RouteChatMessageInfo {
+  name: 'chat-message-info';
+  params: RouteChat['params'] & { chatMessageId: string };
+}

@@ -35,6 +35,8 @@ export interface GroupChatTableFields {
   lastUpdatedAt: number;
   status: GroupChatStatus;
   settings: ChatSettings | null;
+  pinnedMsgId?: string | null;
+  pinnedAt?: number | null;
 }
 
 export interface FieldsFromMsgsDb {
@@ -57,6 +59,8 @@ export interface OTOChatTableFields {
   lastUpdatedAt: number;
   status: SingleChatStatus;
   settings: ChatSettings | null;
+  pinnedMsgId?: string | null;
+  pinnedAt?: number | null;
 }
 
 export type ChatDbEntry = (GroupChatDbEntry & { isGroupChat: true }) | (OTOChatDbEntry & { isGroupChat: false });

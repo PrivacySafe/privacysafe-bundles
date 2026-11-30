@@ -260,6 +260,35 @@ describe(`Chat Management`, () => {
         .toBe(newSettings.removeAfter);
     }, 45000);
 
+    itCond(`setChatPinned() pins a chat to the top of the list and unpins it`, async () => {
+      const sndUserAddr = await w3n.testStand.idOfTestUser(2);
+      const groupChatId = await chatService.createGroupChat({
+        chatId: uniqueName('chat-pin-test'),
+        name: uniqueName('Chat Pin Test'),
+        members: {
+          [sndUserAddr]: { hasAccepted: false },
+        },
+      });
+
+      await chatService.setChatPinned(groupChatId, true);
+      const pinned = (await chatService.getChatList())
+        .find(c => c.isGroupChat && (c.chatId === groupChatId.chatId));
+      expect(pinned?.pinnedAt)
+        .withContext(`a pinned chat carries its pin mark in the list`)
+        .toBeGreaterThan(0);
+
+      // Pinning again keeps the mark: the chat does not jump within the pinned ones.
+      await chatService.setChatPinned(groupChatId, true);
+      expect((await chatService.getChat(groupChatId))?.pinnedAt)
+        .withContext(`a repeated pin keeps the mark`)
+        .toBe(pinned!.pinnedAt);
+
+      await chatService.setChatPinned(groupChatId, false);
+      expect((await chatService.getChat(groupChatId))?.pinnedAt ?? null)
+        .withContext(`an unpinned chat has no pin mark`)
+        .toBeNull();
+    }, 45000);
+
   });
 
   describe(`Chat Deletion`, () => {

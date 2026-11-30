@@ -114,6 +114,7 @@
     <div :class="$style.toolbar">
       <ui3n-tooltip
         :content="t('chat.message.info_panel.back')"
+        :disabled="appStore.isMobileMode"
         position-strategy="fixed"
         placement="top-start"
       >
@@ -181,7 +182,7 @@
 
 <style lang="scss" module>
   .chatMessageInfo {
-    --msg-info-toolbar-height: var(--spacing-xl);
+    --msg-info-toolbar-height: 56px;
     --msg-info-tab-height: var(--spacing-l);
 
     position: absolute;

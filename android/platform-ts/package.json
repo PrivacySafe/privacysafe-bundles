@@ -1,6 +1,6 @@
 {
   "name": "platform-ts",
-  "version": "0.26.5",
+  "version": "0.26.6",
   "private": true,
   "description": "",
   "license": "GPL-3.0-or-later",
@@ -16,10 +16,12 @@
     "download-apps": "bash packing/get-versions-to-bundle.sh"
   },
   "dependencies": {
+    "@types/fast-text-encoding": "^1.0.3",
     "@types/semver": "^7.5.8",
     "core-3nweb-client-lib": "^0.53.24",
     "ecma-nacl": "^2.5.3",
     "ecma-nacl-cryptors": "^1.0.1",
+    "fast-text-encoding": "^1.0.6",
     "portfinder": "1.0.38",
     "protobufjs": "^7.5.5",
     "punycode": "^2.1.1",

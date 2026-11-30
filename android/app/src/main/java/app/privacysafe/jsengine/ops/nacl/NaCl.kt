@@ -65,7 +65,7 @@ object nacl {
             // 3. Call the low-level open function.
             val status = NaClLowLevel.crypto_secretbox_open(m, c, c.size.toLong(), nonce, key)
             if (status != 0) {
-                Log.d("w3n", "verification failed")
+                Log.d("w3n", "NaCl decryption verification failed. c.size is ${c.size}")
                 return null
             }
 

@@ -14,6 +14,7 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
+/* eslint-disable @typescript-eslint/no-unused-vars */
 // ONE function for both ends of a restore: the device the archive is restored
 // on, and every other device of the user, which receives the same snapshot as
 // phantoms and applies it here too.
@@ -68,6 +69,13 @@ import {
   type SyncToken,
   type SyncVersionStore,
 } from './sync-versions.ts';
+import { clearPinnedMessageIfDeleted } from './chat-pinning.ts';
+import { isValidPinnedAt } from './chat-list-pinning.ts';
+
+/** An archive is not trusted to hold a well-formed pin mark. */
+function validPinnedAtOrNull(v: unknown): number | null {
+  return (isValidPinnedAt(v) ? v : null);
+}
 
 export interface RestoreSnapshotInput {
   mode: RestoreMode;
@@ -150,7 +158,7 @@ export interface RestoreSnapshotResult {
   unusedAttachmentIds: string[];
 }
 
-const CHAT_ASPECTS: SyncAspect[] = ['name', 'settings', 'members', 'admins', 'status'];
+const CHAT_ASPECTS: SyncAspect[] = ['name', 'settings', 'pinned', 'listPin', 'members', 'admins', 'status'];
 
 export interface RestoreTombstoneVerdict {
   /** The record must not be (re)created, in this mode. */
@@ -229,6 +237,7 @@ export async function applyRestoreSnapshot(
   };
   const now = ctx.now ?? Date.now();
   const total = input.chats.length + input.msgs.length;
+  const snapshotMsgIds = new Set(input.msgs.map(msg => msgEntityId(msg.chatId, msg.chatMessageId)));
   let processed = 0;
 
   // Whether an entity that is already here is left alone. Only a plain `merge`
@@ -237,7 +246,7 @@ export async function applyRestoreSnapshot(
   const keepExisting = (input.mode === 'merge') && !input.applyNewerAspects;
 
   for (const chat of input.chats) {
-    await applyChat(chat, keepExisting, ctx, res);
+    await applyChat(chat, keepExisting, ctx, res, snapshotMsgIds);
     processed += 1;
     ctx.onProgress?.(processed, total, chat.record.name);
   }
@@ -252,7 +261,34 @@ export async function applyRestoreSnapshot(
     await applyDeletions(input.deleted, ctx, res);
   }
 
+  await clearPinnedMessagesWithoutRecords(ctx, input.chats);
+
   return res;
+}
+
+async function clearPinnedMessagesWithoutRecords(
+  ctx: RestoreSnapshotCtx,
+  chats: SnapshotChatEntry[],
+): Promise<void> {
+  for (const { chatId, record } of chats) {
+    if (!record.pinnedMsgId) {
+      continue;
+    }
+    const chat = ctx.db.findChat(chatId);
+    const pinnedMsgId = chat?.pinnedMsgId;
+    if (!chat || !pinnedMsgId) {
+      continue;
+    }
+    if (await ctx.db.getMessage({ chatId, chatMessageId: pinnedMsgId })) {
+      continue;
+    }
+    const updated = chat.isGroupChat
+      ? await ctx.db.updateGroupChatRecord(chatId.chatId, { pinnedMsgId: null })
+      : await ctx.db.updateOTOChatRecord(chatId.chatId, { pinnedMsgId: null });
+    if (updated) {
+      ctx.emit.chat.updated(updated);
+    }
+  }
 }
 
 async function applyChat(
@@ -260,6 +296,7 @@ async function applyChat(
   keepExisting: boolean,
   ctx: RestoreSnapshotCtx,
   res: RestoreSnapshotResult,
+  snapshotMsgIds: Set<string>,
 ): Promise<void> {
   const { db, emit } = ctx;
   const { chatId, record, versions } = entry;
@@ -281,6 +318,7 @@ async function applyChat(
     // They are not aspects - nothing in the app records a sync version for
     // them - and at creation they carry meaning an archive is the only source
     // of: how old the chat is, and where it sorts in the list.
+    const pinnedMsgId = await pinnedMsgIdForRestore(db, chatId, record.pinnedMsgId, snapshotMsgIds);
     const created = record.isGroupChat
       ? await db.addGroupChatRecord({
           chatId: record.chatId,
@@ -291,6 +329,8 @@ async function applyChat(
           createdAt: record.createdAt,
           lastUpdatedAt: record.lastUpdatedAt,
           settings: record.settings,
+          pinnedMsgId,
+          pinnedAt: validPinnedAtOrNull(record.pinnedAt),
         }).catch(async err => {
           // A malformed members/admins column costs ONE chat, not the archive.
           await w3n.log('error', `Restore skips chat ${record.chatId}: its record cannot be inserted`, err);
@@ -304,6 +344,8 @@ async function applyChat(
           createdAt: record.createdAt,
           lastUpdatedAt: record.lastUpdatedAt,
           settings: record.settings,
+          pinnedMsgId,
+          pinnedAt: validPinnedAtOrNull(record.pinnedAt),
         }).catch(async err => {
           await w3n.log('error', `Restore skips chat ${record.peerCAddr}: its record cannot be inserted`, err);
           return undefined;
@@ -345,7 +387,7 @@ async function applyChat(
     if (!token) {
       continue;
     }
-    const applied = await applyChatAspect(ctx, chatId, record, aspect, tokenOf(token));
+    const applied = await applyChatAspect(ctx, chatId, record, aspect, tokenOf(token), snapshotMsgIds);
     touched = touched || applied;
   }
   if (touched) {
@@ -355,12 +397,29 @@ async function applyChat(
   }
 }
 
+async function pinnedMsgIdForRestore(
+  db: DB,
+  chatId: ChatIdObj,
+  pinnedMsgId: string | null | undefined,
+  snapshotMsgIds: Set<string>,
+): Promise<string | null> {
+  if (!pinnedMsgId) {
+    return null;
+  }
+  if (snapshotMsgIds.has(msgEntityId(chatId, pinnedMsgId))) {
+    return pinnedMsgId;
+  }
+  const msg = await db.getMessage({ chatId, chatMessageId: pinnedMsgId });
+  return msg ? pinnedMsgId : null;
+}
+
 async function applyChatAspect(
   ctx: RestoreSnapshotCtx,
   chatId: ChatIdObj,
   record: SnapshotChatEntry['record'],
   aspect: SyncAspect,
   token: SyncToken,
+  snapshotMsgIds: Set<string>,
 ): Promise<boolean> {
   const { db, emit } = ctx;
   const entityId = chatEntityId(chatId);
@@ -381,6 +440,20 @@ async function applyChatAspect(
           ? await db.updateGroupChatRecord(chatId.chatId, { settings: record.settings })
           : await db.updateOTOChatRecord(chatId.chatId, { settings: record.settings });
         break;
+      case 'pinned': {
+        const pinnedMsgId = await pinnedMsgIdForRestore(db, chatId, record.pinnedMsgId, snapshotMsgIds);
+        updated = isGroup
+          ? await db.updateGroupChatRecord(chatId.chatId, { pinnedMsgId })
+          : await db.updateOTOChatRecord(chatId.chatId, { pinnedMsgId });
+        break;
+      }
+      case 'listPin': {
+        const pinnedAt = validPinnedAtOrNull(record.pinnedAt);
+        updated = isGroup
+          ? await db.updateGroupChatRecord(chatId.chatId, { pinnedAt })
+          : await db.updateOTOChatRecord(chatId.chatId, { pinnedAt });
+        break;
+      }
       case 'members':
         if (!isGroup) {
           return;
@@ -762,6 +835,7 @@ async function applyDeletions(
       // incoming record was built from, and the bytes of an outgoing one.
       await removeMsgBytes(db, filesStore, id, msg);
       emit.message.removed(id);
+      await clearPinnedMessageIfDeleted({ data: db, emit }, id.chatId, [id.chatMessageId]);
       res.messagesDeleted += 1;
     }
   }

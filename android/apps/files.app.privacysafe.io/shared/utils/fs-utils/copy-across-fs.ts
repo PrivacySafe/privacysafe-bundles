@@ -21,6 +21,7 @@
 */
 import { joinEntityPath } from './entity-name.ts';
 import { makeLogger } from '../logger.ts';
+import { randomStr } from '../random.ts';
 
 const log = makeLogger('FsUtils');
 
@@ -94,7 +95,8 @@ export async function assertNotCopiedIntoItself({
   dstFs: web3n.files.WritableFS;
   dst: string;
 }): Promise<void> {
-  const probeName = `.link-probe-${crypto.randomUUID()}`;
+  // Not crypto.randomUUID(): the deno component on Android has no `crypto`.
+  const probeName = `.link-probe-${randomStr(24)}`;
   const probePath = joinEntityPath(parentOf(dst), probeName);
   await dstFs.makeFolder(probePath, true);
   try {

@@ -78,7 +78,7 @@ chat-backup-0_12_15-2026-09-06_18-20.zip        # точки в версии →
 
 | Отличие | Почему |
 |---|---|
-| `folders.json` → `chats.json` | Чат — сущность с пятью синхронизируемыми аспектами (`name`, `settings`, `members`, `admins`, `status`) плюс `createdAt`/`lastUpdatedAt`/`peerAddr`; папка inbox — один `folderProps` |
+| `folders.json` → `chats.json` | Чат — сущность с семью синхронизируемыми аспектами (`name`, `settings`, `pinned`, `listPin`, `members`, `admins`, `status`) плюс `createdAt`/`lastUpdatedAt`/`peerAddr`; папка inbox — один `folderProps` |
 | Запись адресуется парой `{chatId, chatMessageId}` | PK таблицы составной: `(chatMessageId, groupChatId, otoPeerCAddr)` — один `chatMessageId` может встретиться в двух чатах. Отсюда же `attachmentBlobName(chatId, chatMessageId, index)` |
 | `record` — строка `messages` минус чат-колонки и минус `attachments` | В chat нет `syncedRecordOf()`; естественная архивная форма — сама строка. Вложения — своё поле: `id` указывает в чужой store и может коллидировать |
 | `incomingMsgId` архивируется и восстанавливается | Чат-специфичный «носитель байтов» вложений входящих |

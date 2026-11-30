@@ -146,6 +146,13 @@ export interface ChatSrv {
 
   chatSetUp(chatId: ChatIdObj, data: Partial<ChatSettings>): Promise<void>;
 
+  setPinnedMessage(chatId: ChatIdObj, pinnedMsgId: string | null): Promise<void>;
+
+  getPinnedMessage(chatId: ChatIdObj): Promise<ChatMessageView | null>;
+
+  /** Pins the chat to the top of the chat list, or unpins it; synced to own devices only. */
+  setChatPinned(chatId: ChatIdObj, pinned: boolean): Promise<void>;
+
   deleteChat(chatId: ChatIdObj): Promise<void>;
 
   updateGroupMembers(chatId: ChatIdObj, changes: UpdateMembersSysMsgData['value']): Promise<void>;

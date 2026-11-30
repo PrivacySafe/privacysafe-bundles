@@ -374,7 +374,7 @@ const releaseProc = new SingleProc();
  *    not necessarily a subset of the newer one.
  */
 const SUPERSEDABLE_ASPECTS: ReadonlySet<string> = new Set([
-  'status', 'body', 'reactions', 'name', 'settings', 'members', 'admins',
+  'status', 'body', 'reactions', 'name', 'settings', 'pinned', 'listPin', 'members', 'admins',
 ]);
 
 /**

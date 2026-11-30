@@ -72,6 +72,9 @@ export interface ChatViewBase extends ChatIdObj {
     callSessionId?: string;
   };
   settings: ChatSettings;
+  pinnedMsgId?: string | null;
+  /** Set when the user pinned the chat to the top of the list; the later, the higher. */
+  pinnedAt?: number | null;
 }
 
 export interface SingleChatView extends ChatViewBase {
@@ -302,8 +305,10 @@ export type MessageStatus = IncomingMessageStatus | OutgoingMessageStatus;
 export type ChatMessageActionType =
   | 'reaction'
   | 'reply'
+  | 'continue'
   | 'copy'
   | 'forward'
+  | 'pin'
   | 'edit'
   | 'download'
   | 'resend'

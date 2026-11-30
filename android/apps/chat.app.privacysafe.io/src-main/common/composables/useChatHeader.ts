@@ -65,6 +65,7 @@ interface ChatActionHandlers {
     close: () => Promise<void>;
     delete: () => Promise<void> | void;
     timer: (id: string) => void;
+    pin: () => Promise<void>;
     leave: () => Promise<void> | void;
   };
   contact: {
@@ -86,12 +87,14 @@ export function useChatHeader({
   messages,
   goToChats,
   isMobileMode,
+  openChatInfo,
   emits,
 }: {
   chat: ComputedRef<ChatListItemView>;
   messages: ComputedRef<ChatMessageView[]>;
   goToChats: () => Promise<void>;
   isMobileMode?: boolean;
+  openChatInfo?: () => Promise<void> | void;
   /**
    * Optional: only the desktop header runs message search. The mobile header
    * uses this composable for chat actions alone and passes nothing.
@@ -115,7 +118,7 @@ export function useChatHeader({
    * pressed again (2026-09-11).
    */
   const isStartingCall = computed(() => uiIncomingStore.isStartingCall(chat.value));
-  const { refreshChatList } = useChatsStore();
+  const { refreshChatList, setChatPinned } = useChatsStore();
 
   const chatStore = useChatStore();
   const { currentChatId, currentChat } = storeToRefs(chatStore);
@@ -265,6 +268,11 @@ export function useChatHeader({
   }
 
   async function openChatInfoDialog() {
+    if (openChatInfo) {
+      await openChatInfo();
+      return;
+    }
+
     await dialog.$openDialog<void>(ChatInfoDialog, {
       chat: chat.value,
       isMobileMode,
@@ -321,6 +329,14 @@ export function useChatHeader({
       }
       await refreshChatList();
     }
+  }
+
+  async function toggleChatPinned() {
+    const chatId = currentChatId.value;
+    if (!chatId) {
+      return;
+    }
+    await setChatPinned(chatId, !currentChat.value?.pinnedAt);
   }
 
   async function setMessagesAutoDelete(autoDeleteMessageId: string) {
@@ -388,6 +404,7 @@ export function useChatHeader({
       close: closeChat,
       delete: runChatDeleting,
       timer: setMessagesAutoDelete,
+      pin: toggleChatPinned,
       leave: runChatDeleting,
     },
     contact: {

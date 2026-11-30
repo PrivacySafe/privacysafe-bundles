@@ -42,6 +42,7 @@ import { useChatViewComposer } from '@main/common/composables/useChatViewCompose
 import { useChatViewMessagesList } from '@main/common/composables/useChatViewMessagesList';
 import { useChatViewSearch } from '@main/common/composables/useChatViewSearch';
 import { useChatViewRecording } from '@main/common/composables/useChatViewRecording';
+import { useChatPinnedMessage } from '@main/common/composables/useChatPinnedMessage';
 import {
   useChatViewRouting,
   type NavigationUtils,
@@ -170,6 +171,7 @@ export function useChatView(navigationUtils: () => NavigationUtils) {
   });
   const messagesList = useChatViewMessagesList();
   const search = useChatViewSearch();
+  const pinned = useChatPinnedMessage();
   const recording = useChatViewRecording({
     inputEl,
     recordBtnDisabled: composer.recordBtnDisabled,
@@ -224,6 +226,9 @@ export function useChatView(navigationUtils: () => NavigationUtils) {
     foundMessages: search.foundMessages,
     clearSelectedMessages,
     deleteMessages,
+    pinnedMessage: pinned.pinnedMessage,
+    scrollToPinnedMessage: pinned.scrollToPinnedMessage,
+    unpinPinnedMessage: pinned.unpinPinnedMessage,
     onInput: mentions.onInput,
     onKeydown: mentions.onKeydown,
     onEscape: composer.onEscape,

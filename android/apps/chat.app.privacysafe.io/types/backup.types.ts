@@ -211,8 +211,8 @@ export interface BackedUpMsg {
 /**
  * A chat's row as it goes into the archive.
  *
- * A chat is an entity with five synchronized aspects (`name`, `settings`,
- * `members`, `admins`, `status`) plus `createdAt`/`lastUpdatedAt`/`peerAddr`,
+ * A chat is an entity with seven synchronized aspects (`name`, `settings`,
+ * `pinned`, `listPin`, `members`, `admins`, `status`) plus `createdAt`/`lastUpdatedAt`/`peerAddr`,
  * so the whole row travels; the aggregates the chat list computes (`lastMsg`,
  * `unread`) are stripped, being derived from the messages.
  */

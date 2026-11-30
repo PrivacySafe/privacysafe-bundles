@@ -14,6 +14,7 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
+/* eslint-disable @typescript-eslint/no-unused-vars */
 // Pure rules of backup and restore: what an archive holds, what it leaves out,
 // which local entities a `replace` says are gone, and how a snapshot is cut
 // into phantoms. No `w3n`, no sqlite, no fflate - so all of it can be tested on
@@ -129,12 +130,36 @@ export function msgRowFromArchive(
  */
 export function chatRecordForArchive(chat: ChatDbEntry): BackedUpChatRecord {
   if (chat.isGroupChat) {
-    const { chatId, members, admins, name, createdAt, lastUpdatedAt, status, settings } =
+    const { chatId, members, admins, name, createdAt, lastUpdatedAt, status, settings, pinnedMsgId, pinnedAt } =
       chat as GroupChatDbEntry;
-    return { isGroupChat: true, chatId, members, admins, name, createdAt, lastUpdatedAt, status, settings };
+    return {
+      isGroupChat: true,
+      chatId,
+      members,
+      admins,
+      name,
+      createdAt,
+      lastUpdatedAt,
+      status,
+      settings,
+      pinnedMsgId: pinnedMsgId ?? null,
+      pinnedAt: pinnedAt ?? null,
+    };
   }
-  const { peerCAddr, peerAddr, name, createdAt, lastUpdatedAt, status, settings } = chat as OTOChatDbEntry;
-  return { isGroupChat: false, peerCAddr, peerAddr, name, createdAt, lastUpdatedAt, status, settings };
+  const { peerCAddr, peerAddr, name, createdAt, lastUpdatedAt, status, settings, pinnedMsgId, pinnedAt } =
+    chat as OTOChatDbEntry;
+  return {
+    isGroupChat: false,
+    peerCAddr,
+    peerAddr,
+    name,
+    createdAt,
+    lastUpdatedAt,
+    status,
+    settings,
+    pinnedMsgId: pinnedMsgId ?? null,
+    pinnedAt: pinnedAt ?? null,
+  };
 }
 
 export function chatIdOfArchivedChat(record: BackedUpChatRecord): ChatIdObj {
