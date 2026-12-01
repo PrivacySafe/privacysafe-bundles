@@ -157,7 +157,7 @@ interface Permission {
 		const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
 		const val CAMERA = Manifest.permission.CAMERA
 		const val RECORD_AUDIO = Manifest.permission.RECORD_AUDIO
-
+		const val ACCESS_LOCAL_NETWORK = Manifest.permission.ACCESS_LOCAL_NETWORK
 		const val WEBKIT_RESOURCE_AUDIO_CAPTURE = PermissionRequest.RESOURCE_AUDIO_CAPTURE
 		const val WEBKIT_RESOURCE_VIDEO_CAPTURE = PermissionRequest.RESOURCE_VIDEO_CAPTURE
 	}

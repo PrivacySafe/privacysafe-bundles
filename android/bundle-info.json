@@ -1,6 +1,6 @@
 {
   "type": "android",
-  "platform": "0.26.6",
+  "platform": "0.26.7",
   "apps": {
     "launcher.app.privacysafe.io": "0.11.48",
     "startup.app.privacysafe.io": "0.10.13"
@@ -12,9 +12,9 @@
     "inbox.app.privacysafe.io": "0.3.58",
     "treasure.app.privacysafe.io": "0.2.15"
   },
-  "date": "26.11",
-  "buildNum": 31,
-  "bundleId": "26.11-0.26.6.31",
-  "versionCode": 12611031,
-  "versionName": "26.11-0.26.6.31"
+  "date": "26.12",
+  "buildNum": 0,
+  "bundleId": "26.12-0.26.7.0",
+  "versionCode": 12612000,
+  "versionName": "26.12-0.26.7.0"
 }

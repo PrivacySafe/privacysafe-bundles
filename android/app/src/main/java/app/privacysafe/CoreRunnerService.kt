@@ -261,7 +261,11 @@ class CoreRunnerService : Service() {
 			// TODO these should be based on app manifest
 
 			val requiredPermissions = if (appDomain == Bundled.chatDomain) {
-				arrayListOf(Permission.RECORD_AUDIO, Permission.CAMERA)
+				arrayListOf(
+					Permission.RECORD_AUDIO, Permission.CAMERA,
+					// WebRTC needs local network
+					Permission.ACCESS_LOCAL_NETWORK,
+				)
 			} else { null }
 
 			start3NWebAppGUIComponent(connectorId, appDomain, entrypoint, requiredPermissions)
