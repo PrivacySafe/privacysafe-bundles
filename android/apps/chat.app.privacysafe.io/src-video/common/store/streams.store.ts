@@ -50,6 +50,14 @@ import {
   extractMailerIdFromScreenAddr,
 } from '@video/common/services/shared-screen-share';
 import { areAddressesEqual, toCanonicalAddress } from '@shared/address-utils';
+import {
+  applySetupEvent,
+  emptySetupProgress,
+  syncSetupStep,
+  type PeerSetupProgress,
+  type SetupContext,
+  type SetupEvent,
+} from '@video/common/utils/setup-progress';
 
 /**
  * Remote participant info (for UI rendering)
@@ -81,6 +89,11 @@ export interface RemoteParticipant {
    * "not responding" on the host and still "Calling…" on the client.
    */
   invitedAt?: number;
+  /**
+   * What this participant's connection is doing, as steps, timings and a
+   * journal of what happened (see setup-progress.ts). Fed by noteSetupEvent().
+   */
+  progress: PeerSetupProgress;
 }
 
 export const useStreamsStore = defineStore('streams', () => {
@@ -410,11 +423,44 @@ export const useStreamsStore = defineStore('streams', () => {
   }
 
   /**
+   * What the setup-progress rules need to know about a participant: whose
+   * connection it is and how far the store has it. A client has a connection of
+   * its own only to the host - the other participants reach it through the
+   * host's relay - so only the host's entry gets steps there.
+   */
+  function setupContextOf(participant: RemoteParticipant): SetupContext {
+    const role = isScreenShareAddr(participant.addr)
+      ? null
+      : (isHost.value
+        ? 'host-to-client'
+        : (isHostAddr(participant.addr) ? 'client-to-host' : null));
+    return {
+      role,
+      status: participant.connectionStatus,
+      hasStream: !!participant.stream,
+    };
+  }
+
+  /**
+   * Records something that happened on the connection to `addr` (see
+   * SetupEvent). Dropped for an address that is not in the roster: an event
+   * must not be what creates a tile.
+   */
+  function noteSetupEvent(addr: string, event: SetupEvent): void {
+    const participant = remoteParticipants.value.get(keyFor(addr));
+    if (!participant) {
+      return;
+    }
+    applySetupEvent(participant.progress, setupContextOf(participant), event, Date.now());
+  }
+
+  /**
    * Add or update a remote participant.
    */
   function addRemoteParticipant(addr: string, name: string, status: ConnectionStatus = 'connecting'): void {
     const existing = remoteParticipants.value.get(keyFor(addr));
     if (!existing) {
+      const now = Date.now();
       remoteParticipants.value.set(addr, {
         addr,
         name,
@@ -423,10 +469,19 @@ export const useStreamsStore = defineStore('streams', () => {
         audioMuted: false,
         videoMuted: false,
         reconnecting: false,
-        ...((status === 'invited') ? { invitedAt: Date.now() } : {}),
+        ...((status === 'invited') ? { invitedAt: now } : {}),
+        progress: emptySetupProgress(now),
       });
       console.log(`[StreamsStore] Added remote participant: ${name} (${addr}), status=${status}`);
       applyPendingStreamState(addr);
+      // Through the map, to get the reactive object rather than the literal above.
+      const added = remoteParticipants.value.get(addr)!;
+      if ((status === 'invited') && isHost.value) {
+        // The host's roster is seeded as the invitations go out.
+        noteSetupEvent(addr, { kind: 'invite-sent' });
+      } else {
+        syncSetupStep(added.progress, setupContextOf(added), now);
+      }
     }
   }
 
@@ -452,6 +507,7 @@ export const useStreamsStore = defineStore('streams', () => {
       // without this a peer's live video plays on under a blur that says they
       // are reconnecting (run of 2026-08-16, twice).
       participant.reconnecting = false;
+      participant.progress.reconnectingSince = undefined;
       console.log(`[StreamsStore] Updated stream for ${key}`);
     } else {
       // Participant not yet added, create with stream
@@ -463,10 +519,12 @@ export const useStreamsStore = defineStore('streams', () => {
         audioMuted: false,
         videoMuted: false,
         reconnecting: false,
+        progress: emptySetupProgress(Date.now()),
       });
       console.log(`[StreamsStore] Created participant with stream: ${addr}`);
       applyPendingStreamState(addr);
     }
+    noteSetupEvent(addr, { kind: 'media' });
   }
 
   /**
@@ -476,6 +534,7 @@ export const useStreamsStore = defineStore('streams', () => {
     const participant = remoteParticipants.value.get(keyFor(addr));
     if (participant) {
       participant.connectionStatus = status;
+      noteSetupEvent(addr, { kind: 'status', status });
     }
   }
 
@@ -507,6 +566,11 @@ export const useStreamsStore = defineStore('streams', () => {
     const participant = remoteParticipants.value.get(keyFor(addr));
     if (participant) {
       participant.reconnecting = reconnecting;
+      // The clock on the "reconnecting" overlay: from the first report of the
+      // blip, not from each repeat of it.
+      participant.progress.reconnectingSince = reconnecting
+        ? (participant.progress.reconnectingSince ?? Date.now())
+        : undefined;
     }
   }
 
@@ -813,6 +877,8 @@ export const useStreamsStore = defineStore('streams', () => {
 
     // Remote participants
     addRemoteParticipant,
+    noteSetupEvent,
+    setupContextOf,
     updateRemoteStream,
     updateRemoteStatus,
     updateParticipantStreamState,

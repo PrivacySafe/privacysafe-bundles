@@ -23,6 +23,9 @@
   import { Ui3nButton, Ui3nIcon, Ui3nProgressCircular } from '@v1nt1248/3nclient-lib';
   import { appTreasureDenoSrv } from '@/common/services/service-provider';
   import type { ProcessedImage } from '@shared/@types';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ImagePreview');
 
   const MAX_IMAGE_SIZE = 1200;
 
@@ -75,7 +78,7 @@
       await processImage(res.bytes);
     } catch (err) {
       isUnavailable.value = true;
-      w3n.log('error', `Error loading the image ${id}. `, err);
+      log.error(`Error loading the image ${id}. `, err);
       emits('error', err instanceof Error ? err.message : `Image ${id} could not be loaded`);
     } finally {
       isLoading.value = false;
@@ -151,7 +154,7 @@
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       emits('error', message);
-      console.error(message);
+      log.error(`Could not process the image source: ${message}`, err);
     } finally {
       isLoading.value = false;
       progress.value = 100;
@@ -205,7 +208,7 @@
         isPending.value = res.state === 'pending';
       }
     } catch (err) {
-      w3n.log('error', `Error rechecking the image ${id}. `, err);
+      log.error(`Error rechecking the image ${id}. `, err);
     }
   });
 

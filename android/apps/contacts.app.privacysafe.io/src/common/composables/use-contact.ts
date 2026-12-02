@@ -63,6 +63,9 @@ import ConfirmationDialog from '@main/common/components/dialogs/confirmation-dia
 import OwnKeysInfoDialog from '@main/common/components/dialogs/own-keys-info-dialog.vue';
 import ContactKeysInfoDialog from '@main/common/components/dialogs/contact-keys-info-dialog.vue';
 import ShareQrDialog from '@main/common/components/dialogs/share-qr-code-dialog.vue';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Contact');
 
 export function useContact() {
   const route = useRoute();
@@ -292,7 +295,7 @@ export function useContact() {
       // isContactNew && await cancel();
       await cancel();
     } catch (e) {
-      w3n.log('error', `[saveContact] A saving error. `, e);
+      log.error(`[saveContact] A saving error. `, e);
 
       notification.$createNotice({
         type: 'error',
@@ -332,7 +335,7 @@ export function useContact() {
         };
       }
     } catch (e) {
-      w3n.log('error', `[blockContact] Error while blocking the contact with ID "${id}". `, e);
+      log.error(`[blockContact] Error while blocking the contact with ID "${id}". `, e);
 
       notification.$createNotice({
         type: 'error',
@@ -361,7 +364,7 @@ export function useContact() {
         };
       }
     } catch (e) {
-      w3n.log('error', `[unblockContact] Error while unblocking the contact with ID "${id}". `, e);
+      log.error(`[unblockContact] Error while unblocking the contact with ID "${id}". `, e);
 
       notification.$createNotice({
         type: 'error',
@@ -511,7 +514,7 @@ export function useContact() {
         ],
       });
     } catch (err) {
-      w3n.log('error', 'Could not open the dialog to pick an avatar file', err);
+      log.error('Could not open the dialog to pick an avatar file', err);
       return;
     }
 

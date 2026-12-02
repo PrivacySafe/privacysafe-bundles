@@ -105,7 +105,7 @@ export function makeCallCollisions(
       sendCallCollision(chatId, rival.hostAddr, ownAddr, own.callSessionId, {
         startedAt: own.startedAt, established: own.established,
       }).catch(err => {
-        w3n.log('error', `Failed to tell ${rival.hostAddr} of the colliding call`, err);
+        log.error(`Failed to tell ${rival.hostAddr} of the colliding call`, err);
       });
     }
 
@@ -147,7 +147,7 @@ export function makeCallCollisions(
     const dropOwnRecord = () => {
       if (ownRecordId) {
         chatSrv.deleteMessage({ chatId, chatMessageId: ownRecordId }, false).catch(err => {
-          w3n.log('error', `Failed to remove the record of a withdrawn call`, err);
+          log.error(`Failed to remove the record of a withdrawn call`, err);
         });
       }
     };
@@ -177,7 +177,7 @@ export function makeCallCollisions(
       sendCallHandledElsewhere(
         chatId, ownAddr, localDataStore.getAppDeviceId(), true, rival.callSessionId,
       ).catch(err => {
-        w3n.log('error', `Failed to tell own devices that the call was taken here`, err);
+        log.error(`Failed to tell own devices that the call was taken here`, err);
       });
       const { doAfterStartCall } = postProcessingForVideoChat();
       await doAfterStartCall({
@@ -293,12 +293,12 @@ export function makeCallCollisions(
       collisionOutcome: 'unresolved',
     });
     recordFailedCallCollision(chatId, rival.hostAddr, rival.callSessionId).catch(err => {
-      w3n.log('error', `Failed to record the failed call collision in chat ${chatId.chatId}`, err);
+      log.error(`Failed to record the failed call collision in chat ${chatId.chatId}`, err);
     });
     sendSystemMsgAboutFailedCallCollision({
       ownAddr, chatId, rivalHostAddr: rival.hostAddr, callSessionId: ownSessionId,
     }).catch(err => {
-      w3n.log('error', `Failed to tell ${rival.hostAddr} that the calls did not meet`, err);
+      log.error(`Failed to tell ${rival.hostAddr} that the calls did not meet`, err);
     });
   }
 
@@ -317,7 +317,7 @@ export function makeCallCollisions(
     msgId: string,
   ): Promise<void> {
     removeMessageFromInbox(msgId).catch(err => {
-      w3n.log('error', `Failed to remove a collision notice from inbox`, err);
+      log.error(`Failed to remove a collision notice from inbox`, err);
     });
     const call = calls.get(chatIdToString(chatId));
     const ownSession = call?.getCallSessionId?.();

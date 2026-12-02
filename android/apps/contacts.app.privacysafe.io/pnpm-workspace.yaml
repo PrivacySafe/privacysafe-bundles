@@ -2,7 +2,7 @@ strictDepBuilds: false
 
 allowBuilds:
   "@parcel/watcher": true
-  core-js-pure: set this to true or false
+  core-js-pure: false
   "electron": true
   "esbuild": true
   "pnpm": true

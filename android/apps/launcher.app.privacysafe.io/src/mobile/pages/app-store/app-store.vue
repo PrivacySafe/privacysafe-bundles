@@ -155,8 +155,9 @@
     justify-content: flex-start;
     align-items: stretch;
     row-gap: var(--spacing-s);
-    /*overflow-x: hidden;
-    overflow-y: auto;*/
+
+    /* overflow-x: hidden;
+    overflow-y: auto; */
   }
 
   .action {

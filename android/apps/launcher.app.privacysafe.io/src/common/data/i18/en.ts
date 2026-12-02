@@ -46,6 +46,12 @@ export const en = {
     },
     add: {
       tooltip: 'Add app from file',
+      error: 'Failed to add the app from file',
+    },
+    channel: {
+      stable: 'Stable',
+      beta: 'Beta',
+      nightly: 'Nightly',
     },
     mobile: {
       menu: {
@@ -67,6 +73,7 @@ export const en = {
       terms: 'Terms of service',
       license: 'License',
       source: 'Source code',
+      tags: 'Tags',
     },
   },
 
@@ -123,6 +130,10 @@ export const en = {
   },
 
   dialog: {
+    'add-app-file': {
+      title: 'Choose 3NWeb App file',
+      btn: 'Add App',
+    },
     'select-logo-file': {
       title: 'Select file with Custom Logo',
       btn: 'Select',
@@ -166,6 +177,12 @@ export const en = {
     data_removal: {
       section: 'Data removal',
       wipe_from_device: 'Wipe data from this device',
+      confirm: {
+        title: 'Wipe data from this device?',
+        text: 'All PrivacySafe data on this device will be deleted and the platform will quit. Data synced to the server is not affected.',
+        ok: 'Wipe data',
+        cancel: 'Cancel',
+      },
     },
     map: {
       tooltip: 'System map',

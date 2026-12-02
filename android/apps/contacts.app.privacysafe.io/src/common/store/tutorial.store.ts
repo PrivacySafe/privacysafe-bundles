@@ -23,6 +23,9 @@ import { TUTORIAL_DATA_KEY } from '@main/common/constants';
 import { DEFAULT_MOBILE_TUTORIAL_STEPS, DEFAULT_DESKTOP_TUTORIAL_STEPS } from '@main/common/data/tutorial';
 import { appContactsSrvProxy } from '@main/common/services/services-provider';
 import type { TutorialState, TutorialStep, TutorialStepData } from '@main/types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('TutorialStore');
 
 export const useTutorialStore = defineStore('tutorial', () => {
   const { t } = useI18n();
@@ -74,7 +77,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
       } catch (err) {
         isActive.value = false;
         remainingSteps.value = [];
-        console.error('Could not load the tutorial state. ', err);
+        log.error('Could not load the tutorial state. ', err);
       } finally {
         isLoaded = true;
       }
@@ -90,7 +93,7 @@ export const useTutorialStore = defineStore('tutorial', () => {
         remainingSteps: remainingSteps.value.map(toStepData),
       });
     } catch (err) {
-      console.error('Could not save the tutorial state. ', err);
+      log.error('Could not save the tutorial state. ', err);
     }
   }
 

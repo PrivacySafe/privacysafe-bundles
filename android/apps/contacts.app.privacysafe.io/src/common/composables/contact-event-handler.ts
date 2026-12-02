@@ -26,6 +26,9 @@ import type {
   RestoreProgress,
   ShareProgress,
 } from '@main/types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('ContactEvents');
 
 export interface ContactEventHandlerDeps {
   addToSyncList: (path: string) => void;
@@ -83,9 +86,7 @@ export function makeContactEventHandler(
 
       case 'sync:clean': {
         deps.cleanSyncList();
-        console.log(
-          '[❗] The sync list was cleared due to: ', evt.payload.reason || ' unknown ',
-        );
+        log.info(`The sync list was cleared due to: ${evt.payload.reason || 'unknown'}`);
         break;
       }
 

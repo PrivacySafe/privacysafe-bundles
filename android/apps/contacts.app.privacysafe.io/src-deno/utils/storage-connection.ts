@@ -18,6 +18,9 @@
 // storage server. Both functions here exist because fs.v.sync.whenConnected()
 // cannot be relied on; waitForOnline below says why.
 import { sleep } from '../../shared-libs/processes/sleep.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('StorageConnection');
 
 /** How the platform names the storage service in a connectivity event. */
 const STORAGE_SERVICE = 'storage';
@@ -164,8 +167,8 @@ export function watchStorageReconnection(onReconnected: () => void): () => void 
         onReconnected();
       }
     },
-    error: err => w3n.log(
-      'error', 'Error while watching the connectivity of the storage service', err,
+    error: err => log.error(
+      'Error while watching the connectivity of the storage service', err,
     ),
   });
 }

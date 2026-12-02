@@ -32,6 +32,9 @@
 import { syncStatusOf } from './upload-state.ts';
 import { waitForOnline } from './storage-connection.ts';
 import type { ContactEvent } from '../../src/types/index.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('ConvergenceWatchdog');
 
 /**
  * What a single look at the sync statuses says should happen.
@@ -151,8 +154,7 @@ export function startConvergenceWatchdog({
     }
 
     isReportedStuck = true;
-    await w3n.log(
-      'warning',
+    log.warn(
       `Local changes are still not published after ${unpublishedTicks} attempts`
       + ` - ${describeStatuses(paths, seen)}`,
     );
@@ -218,7 +220,7 @@ export function startConvergenceWatchdog({
       try {
         await tick();
       } catch (err) {
-        await w3n.log('error', 'A convergence watchdog tick failed', err);
+        log.error('A convergence watchdog tick failed', err);
       }
     }
   })();

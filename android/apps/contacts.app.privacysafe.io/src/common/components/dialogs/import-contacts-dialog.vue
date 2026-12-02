@@ -37,6 +37,9 @@
     type ImportField,
     type ImportFieldSource,
   } from '@main/common/utils/contacts-import';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ImportDialog');
 
   export interface ImportContactsResult {
     outcome: ImportOutcome;
@@ -130,7 +133,7 @@
   run()
     .then(outcome => emits('action', { event: 'close', data: { outcome, stats: { ...stats.value } } }))
     .catch(async err => {
-      await w3n.log('error', 'Error while importing contacts', err);
+      log.error('Error while importing contacts', err);
       emits('action', { event: 'close', data: { outcome: 'aborted', stats: { ...stats.value } } });
     });
 </script>

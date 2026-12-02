@@ -23,6 +23,9 @@
   import size from 'lodash/size';
   import { Ui3nButton, Ui3nIcon } from '@v1nt1248/3nclient-lib';
   import { appTreasureDenoSrv } from '@/common/services/service-provider';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ImagesSlider');
 
   const props = defineProps<{
     imageIds: string[];
@@ -78,7 +81,7 @@
       return await renderImage(imageId);
     } catch (err) {
       // An image that cannot be read must not leave the spinner going forever.
-      w3n.log('error', `Error loading the image ${imageId}. `, err);
+      log.error(`Error loading the image ${imageId}. `, err);
       isLoading.value = false;
       isPending.value = false;
       return '';
@@ -131,7 +134,7 @@
   }
 
   async function step(direction: 'prev' | 'next') {
-    console.log('step => ', direction);
+    log.debug(`Image slider step: ${direction}`);
     const currentImageIndex = currentImgIndex.value;
     if (direction === 'next' && currentImgIndex.value < size(props.imageIds) - 1) {
       currentImgIndex.value += 1;
@@ -171,7 +174,7 @@
         isPending.value = res.state === 'pending';
       }
     } catch (err) {
-      w3n.log('error', `Error rechecking the image ${imageId}. `, err);
+      log.error(`Error rechecking the image ${imageId}. `, err);
     }
   });
 

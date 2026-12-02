@@ -14,6 +14,9 @@ import { ref } from 'vue';
 import { ProcessesPlace } from './processes';
 import { sleep } from '@v1nt1248/3nclient-lib/utils';
 import { RestartInfo } from './restart-info';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('Platform');
 
 type ProgressInfo = web3n.system.platform.ProgressInfo;
 
@@ -65,7 +68,7 @@ export function makePlatform(
             });
             platform.value.updateInProcess!.progress = ev.info;
           }
-          console.log(ev);
+          log.debug(`Platform updater event ${ev.event}`, ev);
         },
         error: err => {
           errEvent = err;
@@ -78,11 +81,14 @@ export function makePlatform(
       }
 
       const files = await downloader.downloadUpdate();
+      if (errEvent) {
+        throw errEvent;
+      }
       if (files) {
         setPlatformRestart(true);
       }
-      delete platform.value.updateInProcess;
     } finally {
+      delete platform.value.updateInProcess;
       if (restart.value?.platform) {
         delProcess(null, 'downloading', {
           'platform:restart-to-update': null,

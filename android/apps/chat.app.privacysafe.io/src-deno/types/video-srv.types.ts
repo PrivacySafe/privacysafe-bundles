@@ -66,6 +66,13 @@ export interface VideoComponentInstance {
    */
   notifyOfUndeliveredSignal?(peer: string, stage: WebRTCMsg['stage']): Promise<void>;
   /**
+   * Reports a signal the platform confirmed as delivered to `peer`'s mail
+   * server, so the window can move that participant from "sending the
+   * invitation" to "waiting for an answer". Optional for the same reason as the
+   * method above.
+   */
+  notifyOfDeliveredSignal?(peer: string, stage: WebRTCMsg['stage']): Promise<void>;
+  /**
    * Host only: `peer` said it is re-joining the call, ahead of its SDP offer.
    * The window turns this into the 'participant-reconnecting' broadcast every
    * other participant already understands, so a returning peer shows up as

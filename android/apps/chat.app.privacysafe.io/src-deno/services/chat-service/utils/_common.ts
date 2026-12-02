@@ -22,6 +22,9 @@ import type {
   StoredInvitationParams,
 } from '../../../../types/asmail-msgs.types.ts';
 import type { OpenChatCmdArg } from '../../../../types/chat-commands.types.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatUtils');
 
 export function inviteChatId(sender: string, inviteData: InvitationProcessMsgData): ChatIdObj | undefined {
   if (!inviteData || (typeof inviteData !== 'object')) {
@@ -84,7 +87,7 @@ export function triggerMainUIOpening(chatId: ChatIdObj, sender: string): void {
   w3n.shell!.startAppWithParams!(null, 'open-chat-with', {
     chatId,
     peerAddress: sender,
-  } as OpenChatCmdArg).catch(e => w3n.log('error', `Fail to start main UI component`, e));
+  } as OpenChatCmdArg).catch(e => log.error(`Fail to start main UI component`, e));
 }
 
 export function isString(s: string | undefined): boolean {

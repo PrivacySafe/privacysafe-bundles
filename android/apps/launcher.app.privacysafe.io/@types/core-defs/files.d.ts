@@ -637,7 +637,8 @@ declare namespace web3n.files {
 		status(skipServerCheck?: boolean): Promise<SyncStatus>;
 
 		/**
-		 * Returns a state of on-disk cache.
+		 * Returns a state of on-disk cache of file, also checking on-disk state of base version(s), when
+		 * given one has it.
 		 * @param version 
 		 */
 		isRemoteVersionOnDisk(
@@ -994,7 +995,7 @@ declare namespace web3n.files {
 		move(src: string, dst: string): Promise<void>;
 
 		/**
-		 * This returns a promise, resolvable when file has been copied.
+		 * This returns a promise, resolvable when file's contenet has been copied.
 		 * @param src is an initial path of a file
 		 * @param dst is a path of a file
 		 * @param overwrite is a flag that with a true value allows
@@ -1018,7 +1019,16 @@ declare namespace web3n.files {
 		): Promise<void>;
 
 		/**
-		 * This returns a promise, resolvable when file has been saved.
+		 * This returns a promise, resolvable when source item's xattrs are copied
+		 * to destination item
+		 * @param src is source item
+		 * @param dst is destination item
+		 * @param filter is a
+		 */
+		copyXAttrs(src: string, dst: string, filter?: string[]): Promise<void>;
+
+		/**
+		 * This returns a promise, resolvable when file's content has been saved.
 		 * @param file is a file to save
 		 * @param dst is a path where to save given file
 		 * @param overwrite is a flag that with a true value allows
@@ -1208,7 +1218,8 @@ declare namespace web3n.files {
 		syncStatus: ItemSyncStatus;
 	}
 
-	type UploadEvent = UploadStartEvent | UploadProgressEvent | UploadDisconnectedEvent | UploadDoneEvent;
+	type UploadEvent = UploadStartEvent | UploadProgressEvent |
+		UploadDisconnectedEvent | UploadErredEvent | UploadCancelledEvent | UploadDoneEvent;
 
 	interface UploadEventBase extends FSEvent {
 		uploadTaskId: number;
@@ -1230,6 +1241,15 @@ declare namespace web3n.files {
 
 	interface UploadDisconnectedEvent extends UploadEventBase {
 		type: 'upload-disconnected';
+	}
+
+	interface UploadErredEvent extends UploadEventBase {
+		type: 'upload-erred';
+		error: any;
+	}
+
+	interface UploadCancelledEvent extends UploadEventBase {
+		type: 'upload-cancelled';
 	}
 
 	interface UploadDoneEvent extends UploadEventBase {
@@ -1438,7 +1458,8 @@ declare namespace web3n.files {
 		status(path: string, skipServerCheck?: boolean): Promise<SyncStatus>;
 
 		/**
-		 * Returns a state of on-disk cache of an item in fs.
+		 * Returns a state of on-disk cache of an item in fs, also checking on-disk state of base version(s), when
+		 * given one has it.
 		 * @param version 
 		 */
 		isRemoteVersionOnDisk(path: string, version: number): Promise<'partial'|'complete'|'none'>;

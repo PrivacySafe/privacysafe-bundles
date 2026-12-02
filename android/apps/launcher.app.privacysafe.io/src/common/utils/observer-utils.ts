@@ -78,6 +78,12 @@ export function observerToGeneratorPipe<T>(): {
         yield ev;
       }
     }
+    // An error that came while events were still buffered is thrown once they
+    // are all consumed, instead of ending the generator as if all went well.
+    const ending = done as { err?: any } | undefined;
+    if (ending?.err !== undefined) {
+      throw ending.err;
+    }
   })();
   const obs: Observer<T> = {
     next: ev => {
@@ -93,7 +99,7 @@ export function observerToGeneratorPipe<T>(): {
         deferred.reject(err);
         deferred = undefined;
       } else {
-        done = { err };
+        done = { err: err ?? new Error('Observed process failed') };
       }
     },
     complete: () => {

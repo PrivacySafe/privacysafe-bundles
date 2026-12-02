@@ -20,7 +20,12 @@ import '@v1nt1248/3nclient-lib/style.css';
 import '@main/common/assets/styles/main.css';
 
 import { initializeServices } from '@main/common/services/services-provider';
+import { initDebugLogging } from '@shared/logger';
 import { setupMainApp } from '@main/desktop/app-setup';
+
+// The diagnostic switch is read through the shell, not through the service, so
+// it does not wait for the service to connect.
+void initDebugLogging();
 
 initializeServices()
   .then(async () => {

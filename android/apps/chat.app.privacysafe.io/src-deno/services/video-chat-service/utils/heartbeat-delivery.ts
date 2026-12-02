@@ -171,7 +171,7 @@ export function noteHeartbeatDeliveryOutcome(
       + `(${age}ms ago); resending to them (${left - 1} resend(s) left this call)`,
   );
   entry.resend(failed).catch(err => {
-    w3n.log('error', `Failed to resend heartbeat to ${failed.join(', ')}`, err);
+    log.error(`Failed to resend heartbeat to ${failed.join(', ')}`, err);
   });
   return true;
 }

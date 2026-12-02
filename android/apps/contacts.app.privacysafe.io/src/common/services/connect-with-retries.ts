@@ -24,6 +24,9 @@
 // should be told rather than kept waiting.
 
 import { showServiceWaitStatus } from './startup-status';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Services');
 
 export const SERVICE_CONNECT_ATTEMPTS = 3;
 
@@ -66,8 +69,7 @@ export function connectToContactsService(): Promise<web3n.rpc.client.RPCConnecti
   return connectWithRetries(() => w3n.rpc!.thisApp!('AppContactsInternal'), {
     onFailedAttempt: async (attempt, err) => {
       await showServiceWaitStatus(attempt + 1, SERVICE_CONNECT_ATTEMPTS).catch(() => undefined);
-      await w3n.log(
-        'info',
+      log.info(
         `Contacts service is not reachable yet (attempt ${attempt} of ${SERVICE_CONNECT_ATTEMPTS}), retrying`,
         err,
       );

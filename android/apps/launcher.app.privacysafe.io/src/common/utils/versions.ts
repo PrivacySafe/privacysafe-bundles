@@ -42,7 +42,7 @@ export function updateVersionIn(
   const verOnServer =
     updates.length === 1
       ? updates[0].version
-      : updates.reduce((u1, u2) => (compareSemVer(u1.version, u2.version) > 1 ? u1 : u2)).version;
+      : updates.reduce((u1, u2) => (compareSemVer(u1.version, u2.version) > 0 ? u1 : u2)).version;
 
   if (!updateFromBundle || compareSemVer(verOnServer, updateFromBundle) > 0) {
     return { version: verOnServer, isBundledVersion: false };

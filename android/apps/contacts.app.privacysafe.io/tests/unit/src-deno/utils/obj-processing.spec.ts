@@ -71,12 +71,15 @@ describe('safeJsonParse', () => {
   });
 
   it('returns null for malformed JSON instead of throwing', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const log = vi.fn(async () => undefined);
+    vi.stubGlobal('w3n', { log });
 
-    expect(safeJsonParse('nope')).toBeNull();
-    expect(warn).toHaveBeenCalled();
-
-    warn.mockRestore();
+    try {
+      expect(safeJsonParse('nope')).toBeNull();
+      expect(log).toHaveBeenCalledWith('warning', expect.stringContaining('JSON parsing error'), expect.any(Error));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('returns null for empty input without warning', () => {

@@ -15,6 +15,10 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+import { makeLogger } from './logger.ts';
+
+const log = makeLogger('BlockedRecipients');
+
 /**
  * A hook that keeps blocked addresses out of every outgoing delivery.
  *
@@ -67,7 +71,7 @@ export function withoutBlockedRecipients(recipients: string[]): string[] {
   try {
     return filterFn(recipients);
   } catch (err) {
-    w3n.log('error', `Blocked recipients filter failed`, err);
+    log.error(`Blocked recipients filter failed`, err);
     return recipients;
   }
 }

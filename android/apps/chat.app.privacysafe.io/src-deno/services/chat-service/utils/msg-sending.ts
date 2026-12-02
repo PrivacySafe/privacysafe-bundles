@@ -53,6 +53,9 @@ import {
   withRecordingsApplied,
 } from './_msgs-related-methods.ts';
 import { msgEntityId } from './sync-versions.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('MsgSending');
 
 export async function msgSending({
   data,
@@ -97,7 +100,7 @@ export async function msgSending({
       const { size = 0 } = await (entity as web3n.files.ReadonlyFile).stat();
       return { size, worthCopying: size <= ATTACHMENT_COPY_THRESHOLD };
     } catch (exc) {
-      await w3n.log('error', `Fail to stat the file ${entity.name} being attached`, exc);
+      log.error(`Fail to stat the file ${entity.name} being attached`, exc);
       return { size: 0, worthCopying: false };
     }
   }
@@ -122,9 +125,9 @@ export async function msgSending({
         if (copy) {
           return { id, toSend: copy as web3n.files.ReadonlyFile | web3n.files.ReadonlyFS };
         }
-        await w3n.log('error', `Copy ${id} of the attachment ${entity.name} cannot be read back`);
+        log.error(`Copy ${id} of the attachment ${entity.name} cannot be read back`);
       } catch (exc) {
-        await w3n.log('error', `Fail to copy the attachment ${entity.name} into the store`, exc);
+        log.error(`Fail to copy the attachment ${entity.name} into the store`, exc);
       }
     }
 
@@ -135,7 +138,7 @@ export async function msgSending({
       // this device's own way back to the attachment. Recorded without an id,
       // which every reader already treats as "nothing to read here", instead of
       // with an id that leads nowhere.
-      await w3n.log('error', `Fail to store the attachment ${entity.name}`, exc);
+      log.error(`Fail to store the attachment ${entity.name}`, exc);
       return { toSend: entity };
     }
   }
@@ -226,7 +229,7 @@ export async function msgSending({
 
       const entity = await filesStore.getFile(id);
       if (!entity) {
-        await w3n.log('error', `Attachment ${name} of a message being resent cannot be read`);
+        log.error(`Attachment ${name} of a message being resent cannot be read`);
         continue;
       }
 
@@ -380,7 +383,7 @@ export async function msgSending({
       } catch (exc) {
         // A missing preview costs a file icon, not the message: reported and
         // stepped over, so one oversized frame cannot fail a delivery.
-        await w3n.log('error', `Failed to store the preview of the recording ${fileName}`, exc);
+        log.error(`Failed to store the preview of the recording ${fileName}`, exc);
       }
     }
   }

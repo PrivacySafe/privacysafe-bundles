@@ -34,6 +34,13 @@ import {
 import { handleIncomingSync } from './utils/handle-incoming-sync.ts';
 import { makeIncomingSystemMsgs } from './incoming-system-msgs.ts';
 import type { ChatSrvCtx } from './chat-srv-ctx.ts';
+import { isMsgNotFound, uniqueByMsgId } from '../mail-service/inbox-listing.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('IncomingMessages');
+
+/** How many listed messages a force-refresh walks before letting others run. */
+const FORCE_REFRESH_YIELD_EVERY = 25;
 
 /**
  * Names a phantom in a log line: its kind, and for a system event the event
@@ -123,11 +130,11 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     chatsBeingCaughtUp.add(key);
     (async () => {
       try {
-        await w3n.log('info', `Chat ${chatId.chatId} can receive messages now (${reason}); catching up on the inbox`);
+        log.info(`Chat ${chatId.chatId} can receive messages now (${reason}); catching up on the inbox`);
         const { listed, applied } = await forceRefreshChat(chatId);
-        await w3n.log('info', `Catch-up of chat ${chatId.chatId}: ${listed} listed, ${applied} added`);
+        log.info(`Catch-up of chat ${chatId.chatId}: ${listed} listed, ${applied} added`);
       } catch (err) {
-        await w3n.log('error', `Catch-up of chat ${chatId.chatId} after it was switched on failed`, err);
+        log.error(`Catch-up of chat ${chatId.chatId} after it was switched on failed`, err);
       } finally {
         chatsBeingCaughtUp.delete(key);
       }
@@ -167,8 +174,7 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
       // the inbox message is also the only carrier of the file bytes, so taking
       // it off the server would leave the entry pointing at nothing.
       if (data.isMsgKeptForInboxMsg(msg.msgId)) {
-        await w3n.log(
-          'info',
+        log.info(
           `Incoming chat message ${msg.msgId} is from blacklisted sender ${msg.sender}, but it was received before the blocking; leaving it alone.`,
         );
         return;
@@ -207,8 +213,7 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
         // on the same data folder share this file, hence this id, and then every
         // phantom looks like this device's own on both of them - synchronization
         // is dead and no other line says so.
-        await w3n.log(
-          'info',
+        log.info(
           `Sync message ${msg.msgId} is from this device (${currentDeviceId}). Scheduling deferred removal.`,
         );
         return await data.scheduleInboxMsgRemoval(msg.msgId);
@@ -241,8 +246,7 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
 
       // Same reasoning: don't remove the phantom right after processing it here -
       // other devices (possibly offline right now) still need to see it.
-      await w3n.log(
-        'info',
+      log.info(
         `Applied sync ${msg.msgId} from device ${sourceDeviceId} `
           + `(${describeSyncPhantom(syncMsg)}, ts ${syncMsg.timestamp}). Scheduling deferred removal.`,
       );
@@ -252,10 +256,17 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     const chat = data.findChat(chatId);
 
     if (!chat) {
-      return await removeMessageFromInbox(
-        msg.msgId,
-        `Incoming chat message ${msg.msgId}, type ${chatMsgBody.chatMessageType} has no known chat. Removing it from inbox.`,
+      // Not removed at once: on a fresh device the chat may still be on its way
+      // - from an automatic backup, a chats resync or another device's invitation
+      // phantom - and the inbox is shared with the user's other devices, which
+      // may know the chat. On 2026-12-01 such messages were removed half a
+      // minute before the backup restore brought their chats in. Left in the
+      // inbox, the message is picked up by the catch-up that a chat able to
+      // receive runs (catchUpChatOpenedForReceiving).
+      log.info(
+        `Incoming chat message ${msg.msgId}, type ${chatMsgBody.chatMessageType} has no known chat. Scheduling deferred removal.`,
       );
+      return await data.scheduleInboxMsgRemoval(msg.msgId);
     }
 
     if (chat.isGroupChat && !includesAddress(Object.keys(chat.members), msg.sender)) {
@@ -299,7 +310,31 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
    * touched - the catch-up scan keeps owning it, and reprocessing here is
    * idempotent.
    */
-  async function forceRefreshChat(chatId: ChatIdObj): Promise<{ listed: number; applied: number }> {
+  /**
+   * Ids that getMsg() found gone from the server in this session. The listing
+   * keeps returning them (2026-12-01: 22 such ids, each fetched 20-22 times by
+   * repeated refreshes), and each fetch is a server round for nothing.
+   */
+  const goneInboxMsgIds = new Set<string>();
+
+  /**
+   * A refresh already running for a chat, so that the GUI asking again while
+   * one is pending joins it instead of starting a second walk over the inbox.
+   */
+  const refreshesInFlight = new Map<string, Promise<{ listed: number; applied: number }>>();
+
+  function forceRefreshChat(chatId: ChatIdObj): Promise<{ listed: number; applied: number }> {
+    const key = chatIdToString(chatId);
+    const running = refreshesInFlight.get(key);
+    if (running) {
+      return running;
+    }
+    const refresh = doForceRefreshChat(chatId).finally(() => refreshesInFlight.delete(key));
+    refreshesInFlight.set(key, refresh);
+    return refresh;
+  }
+
+  async function doForceRefreshChat(chatId: ChatIdObj): Promise<{ listed: number; applied: number }> {
     // The chat's last incoming message is the listing floor, so a pass does not
     // walk the whole shared inbox. It is not the measure of "new" though: the
     // listing can turn up system updates and phantoms of this device too, so
@@ -307,13 +342,26 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     // actually adds a record moves.
     const fromTS = data.getLatestIncomingMsgTimestampInChat(chatId) ?? INBOX_SCAN_FLOOR_MS;
     const messagesBefore = data.countMessagesInChat(chatId);
-    const listed = await w3n.mail!.inbox.listMsgs(fromTS);
+    const listed = uniqueByMsgId(await w3n.mail!.inbox.listMsgs(fromTS));
 
+    let walked = 0;
     for (const { msgId, msgType } of listed) {
       if (msgType !== 'chat') { continue; }
+      if (goneInboxMsgIds.has(msgId)) { continue; }
+
+      // A long walk must not starve everything else in this process: on
+      // 2026-12-01 a refresh kept the component from answering the GUI's ping.
+      walked += 1;
+      if (walked % FORCE_REFRESH_YIELD_EVERY === 0) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
 
       const msg = await w3n.mail!.inbox.getMsg(msgId).catch(err => {
-        w3n.log('error', `Force-refresh: fail to get inbox message ${msgId}`, err).catch(() => {});
+        if (isMsgNotFound(err)) {
+          goneInboxMsgIds.add(msgId);
+        } else {
+          log.error(`Force-refresh: fail to get inbox message ${msgId}`, err);
+        }
         return undefined;
       });
       if (!msg) { continue; }

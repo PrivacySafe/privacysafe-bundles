@@ -18,6 +18,9 @@ import type { ContactEvent } from '../../src/types/index.ts';
 import {
   isUploadInFlight, needsExplicitUploadVersion, syncStatusOf,
 } from './upload-state.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('SyncUpload');
 
 /**
  * Paths already reported as unpublishable, so that a watchdog asking once a
@@ -120,8 +123,7 @@ export async function syncUpload({ fs, path, opts, emitStorageEvent, immediately
       if (!(await isUploadInFlight(fs, path))) {
         if (!isKnownStuck) {
           reportedStuckUploads.add(path);
-          await w3n.log(
-            'warning',
+          log.warn(
             `The platform refuses to upload '${path || 'root'}': it reports an`
             + ` upload in flight while its own status says there is none. An`
             + ` upload of this file failed earlier, and the platform kept the`

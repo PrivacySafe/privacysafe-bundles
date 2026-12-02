@@ -25,6 +25,9 @@ import { handleGroupsConflictingStatus } from './handle-diff-sys-statuses/handle
 import { handleFolderUnsyncedStatus } from './handle-diff-sys-statuses/handle-folder-unsynced-status.ts';
 import { handleFolderBehindStatus } from './handle-diff-sys-statuses/handle-folder-behind-status.ts';
 import { handleFolderConflictingStatus } from './handle-diff-sys-statuses/handle-folder-conflicting-status.ts';
+import { makeLogger } from '../../shared/logger.ts';
+
+const log = makeLogger('SyncState');
 
 export async function checkItemSyncState({
   path,
@@ -169,6 +172,6 @@ export async function checkSyncFsState({
 
     emitEvent({ event: 'update:records' });
   } catch (err) {
-    w3n.log('error', '🔥 Error while initial checking sync state. ', err);
+    log.error('🔥 Error while initial checking sync state. ', err);
   }
 }

@@ -30,6 +30,7 @@ this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
 import type { ConnectionStatus } from './peer.types';
+import type { SetupEvent } from '../utils/setup-progress';
 import type { ChatIdObj, WebRTCMsg } from '../../../types/asmail-msgs.types';
 
 /**
@@ -669,6 +670,13 @@ export interface ClientChannelParams {
   onRemoteTrack: OnRemoteTrackCallback;
   /** Callback when connection state changes */
   onConnectionStateChange: OnConnectionStateChangeCallback;
+  /**
+   * Told what happens on the link to the host as it is being set up - offer
+   * sent, answer received, a retry scheduled, connectivity checks, the route in
+   * use - so the UI can show that the connection is being worked on, and how
+   * (see setup-progress.ts). A pure observer: the channel does not depend on it.
+   */
+  onSetupEvent?: (event: SetupEvent) => void;
   /** Callback when a remote participant's stream state changes */
   onRemoteStreamStateChanged?: OnRemoteStreamStateChangedCallback;
   /** Callback when stream sender info is received (for UUID stream ID mapping) */
@@ -764,6 +772,11 @@ export interface HostChannelParams {
    * the client's track has arrived.
    */
   onClientConnectionStateChange?: (clientAddr: string, state: ConnectionStatus) => void;
+  /**
+   * Told what happens on the link to each client as it is being set up (see
+   * ClientChannelParams.onSetupEvent). A pure observer.
+   */
+  onSetupEvent?: (clientAddr: string, event: SetupEvent) => void;
   /** Callback when a track is received from a client */
   onClientTrack: OnClientTrackCallback;
   /** Callback when a client's stream state (mic/cam) changes */

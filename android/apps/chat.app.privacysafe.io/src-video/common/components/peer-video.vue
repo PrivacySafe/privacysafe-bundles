@@ -17,10 +17,12 @@
 <script lang="ts" setup>
   import { computed, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { Ui3nIcon } from '@v1nt1248/3nclient-lib';
+  import { Ui3nIcon, Ui3nProgressCircular } from '@v1nt1248/3nclient-lib';
   import VideoPlaceholder from '@video/common/components/video-placeholder.vue';
   import VideoStream from '@video/common/components/video-stream.vue';
   import HostBadge from '@video/common/components/host-badge.vue';
+  import SetupSteps from '@video/common/components/setup-steps.vue';
+  import { formatClock, type SetupView } from '@video/common/utils/setup-progress';
   import { makeLogger } from '@shared/logger';
 
   const log = makeLogger('PeerVideo');
@@ -32,6 +34,16 @@
     isVideoOn: boolean;
     isAudioOn: boolean;
     isReconnecting?: boolean;
+    /**
+     * Steps of this window's own connection to the participant, while it is
+     * still being set up. Absent for a participant reached through the host's
+     * relay, and once the connection is up and has media.
+     */
+    setupView?: SetupView;
+    /** How long the "reconnecting" overlay has been up. */
+    reconnectingForMs?: number;
+    /** Number of the fresh connection attempt under way; 0 when there is none. */
+    reconnectAttempt?: number;
     /** This tile is the call host's camera. */
     isHost?: boolean;
     styleClass?: string | (string | Record<string, boolean>)[] | Record<string, boolean>;
@@ -62,7 +74,38 @@
     },
   );
 
-  const showStreamStartingHint = computed(() => props.isVideoOn && !!props.stream && !isStreamPlaying.value);
+  /**
+   * The tile has a stream but the connection under it is not up yet: a stream
+   * attaches as soon as the descriptions are exchanged, long before any media
+   * can flow, so until then the tile is black with nothing to say for itself.
+   *
+   * Never over frames that are actually playing, whatever the bookkeeping
+   * says, and not over the "reconnecting" overlay, which speaks for the same
+   * wait. The last step - media starting on a link that is up - is left to the
+   * one-line hint below: by then there is nothing more to list.
+   */
+  const showSetupSteps = computed(
+    () =>
+      !!props.setupView &&
+      props.setupView.activeId !== 'media' &&
+      !props.isReconnecting &&
+      !isStreamPlaying.value,
+  );
+
+  const showStreamStartingHint = computed(
+    () => props.isVideoOn && !!props.stream && !isStreamPlaying.value && !showSetupSteps.value,
+  );
+
+  const reconnectingDetail = computed(() => {
+    const parts: string[] = [];
+    if (props.reconnectingForMs !== undefined) {
+      parts.push(formatClock(props.reconnectingForMs));
+    }
+    if (props.reconnectAttempt) {
+      parts.push(t('call.setup.hint.reconnect_attempt', { attempt: props.reconnectAttempt }));
+    }
+    return parts.join(' · ');
+  });
 
   const videoStream = useTemplateRef<InstanceType<typeof VideoStream>>('video-stream');
 
@@ -160,14 +203,46 @@
       v-if="isReconnecting"
       :class="$style.reconnectingOverlay"
     >
-      <span>{{ t('call.text.participant_reconnecting', { user: peerName }) }}</span>
+      <span :class="$style.reconnectingBadge">
+        <ui3n-progress-circular
+          indeterminate
+          size="14"
+          width="2"
+        />
+        <span :class="$style.reconnectingText">
+          {{ t('call.text.participant_reconnecting', { user: peerName }) }}
+          <template v-if="reconnectingDetail">
+            <br>
+            {{ reconnectingDetail }}
+          </template>
+        </span>
+      </span>
+    </div>
+
+    <div
+      v-if="showSetupSteps"
+      :class="$style.setupOverlay"
+    >
+      <div :class="$style.setupContent">
+        <setup-steps
+          :view="setupView!"
+          :peer-name="peerName"
+          :compact="size === 'small'"
+          shaded
+        />
+      </div>
     </div>
 
     <div
       v-if="showStreamStartingHint"
       :class="$style.streamStarting"
     >
-      {{ t('call.text.stream_about_to_start', { user: peerName }) }}
+      <ui3n-progress-circular
+        indeterminate
+        size="12"
+        width="2"
+      />
+      <span>{{ t('call.text.stream_about_to_start', { user: peerName }) }}</span>
     </div>
 
     <div
@@ -236,19 +311,50 @@
     max-width: calc(100% - 2 * var(--spacing-s));
     padding: var(--spacing-s) var(--spacing-m);
     border-radius: var(--spacing-s);
+    display: flex;
+    align-items: center;
+    column-gap: var(--spacing-s);
     background-color: var(--info-fill-default);
     color: var(--info-content-default);
     font-size: 12px;
     font-weight: 500;
     line-height: 1.3;
     text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     pointer-events: none;
     box-shadow:
       0 0 16px 0 var(--shadow-key-1),
       0 0 4px 0 var(--shadow-key-2);
+
+    span {
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+
+  // Same look as the tile of a participant without media
+  // (peer-placeholder.vue): the steps lie over a darkened tile and scroll when
+  // it is too small for them, so the tile reads the same before and after the
+  // stream attaches.
+  .setupOverlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    padding: var(--spacing-m);
+    overflow-y: auto;
+    border-radius: inherit;
+    background:
+      linear-gradient(var(--black-48), var(--black-48)),
+      var(--black-24);
+    backdrop-filter: blur(2px);
+  }
+
+  .setupContent {
+    margin: auto;
+    max-width: 100%;
+    display: flex;
+    justify-content: center;
   }
 
   .tapToUnmute {
@@ -287,18 +393,26 @@
     backdrop-filter: blur(2px);
     text-align: center;
     pointer-events: none;
+  }
 
-    span {
-      max-width: 100%;
-      padding: var(--spacing-s) var(--spacing-m);
-      border-radius: var(--spacing-s);
-      background-color: var(--info-fill-default);
-      color: var(--info-content-default);
-      font-size: 12px;
-      font-weight: 500;
-      line-height: 1.3;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
+  .reconnectingBadge {
+    max-width: 100%;
+    padding: var(--spacing-s) var(--spacing-m);
+    border-radius: var(--spacing-s);
+    display: flex;
+    align-items: center;
+    column-gap: var(--spacing-s);
+    background-color: var(--info-fill-default);
+    color: var(--info-content-default);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .reconnectingText {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
   }
 </style>

@@ -20,11 +20,17 @@ import { defer } from '@v1nt1248/3nclient-lib/utils';
 
 type PostInstallState = web3n.system.apps.PostInstallState;
 
+/**
+ * @param onInstalled is called right after a successful install, before the
+ * 'installing' process is removed, so that the UI never shows the app as idle
+ * and still not updated in between.
+ */
 export async function installApp(
   appId: string,
   version: string,
   delProcess: ProcessesPlace['delProcess'],
   upsertProcess: ProcessesPlace['upsertProcess'],
+  onInstalled?: () => void,
 ): Promise<PostInstallState> {
   try {
     upsertProcess(appId, {
@@ -32,10 +38,8 @@ export async function installApp(
       version,
     });
     const postInstallState = await w3n.system!.apps!.installer!.installApp(appId, version);
+    onInstalled?.();
     return postInstallState;
-    // eslint-disable-next-line no-useless-catch
-  } catch (err) {
-    throw err;
   } finally {
     delProcess(appId, 'installing');
   }

@@ -17,6 +17,9 @@
 import type { ChatIdObj } from '../../../../types/asmail-msgs.types.ts';
 import type { DB, SyncAspect, SyncEntityType } from '../../../types/index.ts';
 import { chatIdToString, stringToChatId } from '../../../../shared-libs/chat-ids.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('SyncVersions');
 
 /**
  * The slice of the database these rules actually touch.
@@ -122,11 +125,16 @@ export async function applyIfNewer(
 ): Promise<boolean> {
   const stored = db.getSyncVersion(entityType, entityId, aspect);
   if (!isNewerToken(token, stored)) {
-    await w3n.log(
-      'info',
-      `Skipping stale sync of ${aspect} for ${entityType} ${entityId}: ` +
-        `incoming ${token.ts}/${token.deviceId}, stored ${stored?.ts}/${stored?.deviceId}`,
-    );
+    const line = `Skipping stale sync of ${aspect} for ${entityType} ${entityId}: ` +
+      `incoming ${token.ts}/${token.deviceId}, stored ${stored?.ts}/${stored?.deviceId}`;
+    // The very same change coming round again (a duplicate in the inbox listing,
+    // a resync snapshot, a re-processed orphan) is routine and was thousands of
+    // lines per start (2026-12-01); only a genuinely older change is news.
+    if (stored && token.ts === stored.ts && token.deviceId === stored.deviceId) {
+      log.debug(line);
+    } else {
+      log.info(line);
+    }
     return false;
   }
 
@@ -211,9 +219,15 @@ export async function recordDeletion(
   entityId: string,
   token: SyncToken,
 ): Promise<void> {
+  // A tombstone only moves forward. A replay of an older deletion must not set
+  // it back: a lower tombstone lets phantoms made between the two deletions (an
+  // invitation that re-created a chat, say) through again, and the entity then
+  // flips between deleted and re-created on every replay (tester-20, 2026-12-01).
+  const existing = db.getSyncVersion(entityType, entityId, 'deleted');
+  const newest = isNewerToken(token, existing) ? token : { ts: existing!.ts, deviceId: existing!.deviceId };
   await db.deleteSyncVersionsOf(entityType, entityId);
   await db.setSyncVersion(entityType, entityId, 'deleted', {
-    ...token,
+    ...newest,
     tombstonedAt: Date.now(),
   });
 }

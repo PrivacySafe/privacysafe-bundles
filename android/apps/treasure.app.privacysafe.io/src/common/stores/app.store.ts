@@ -22,8 +22,18 @@ import { appTreasureDenoSrv } from '@/common/services/service-provider';
 import { backupFileName } from '@shared/utils/backup-archive';
 import type { Ui3nNotificationProps, Nullable } from '@v1nt1248/3nclient-lib';
 import type { ThemeId } from '@v1nt1248/3nclient-lib/plugins';
-import type { AppConfig, AppConfigs, AvailableLanguage, BackupProgress, RestoreProgress } from '@shared/@types';
+import type {
+  AppConfig,
+  AppConfigs,
+  AvailableLanguage,
+  BackupProgress,
+  RestoreProgress,
+  SettingsJSON,
+} from '@shared/@types';
 import { useI18n } from 'vue-i18n';
+import { makeLogger, setDebugLogging } from '@shared/logger';
+
+const log = makeLogger('AppStore');
 
 function isBackupCancelledError(err: unknown): boolean {
   const errorObj = err as (Error & { cause?: unknown }) | undefined;
@@ -121,24 +131,36 @@ export const useAppStore = defineStore('app', () => {
         const imgBlob = blobFromDataURL(dataURL);
         customLogoSrc.value = URL.createObjectURL(imgBlob);
       } catch (err) {
-        console.error(`Parsing dataURL with customLogo throws error:`, err);
+        log.error(`Parsing dataURL with customLogo throws error:`, err);
       }
     } else {
       customLogoSrc.value = undefined;
     }
   }
 
+  /**
+   * The app's "developer mode" flag doubles as the switch for diagnostic
+   * logging (see shared/logger.ts). It is applied on every read of the
+   * launcher's settings, so that turning it on there takes effect without
+   * restarting the window.
+   */
+  function applyDebugLoggingFlag(config: Partial<SettingsJSON>): void {
+    setDebugLogging(!!config.allowShowingDevtool);
+  }
+
   async function getAppConfig(): Promise<AppConfigs | undefined> {
     try {
       const config = await SystemSettings.makeResourceReader();
-      const { lang, colorTheme, customLogo } = await config.getAll();
+      const settings = await config.getAll();
+      const { lang, colorTheme, customLogo } = settings;
+      applyDebugLoggingFlag(settings);
       setLang(lang);
       setColorTheme(getActiveTheme(colorTheme));
       await setCustomLogo(customLogo);
 
       return config;
     } catch (e) {
-      console.error('Load the app config error: ', e);
+      log.error('Load the app config error: ', e);
     }
   }
 
@@ -184,7 +206,7 @@ export const useAppStore = defineStore('app', () => {
     try {
       await appTreasureDenoSrv.cancelBackupArchive?.();
     } catch (err) {
-      console.error('Error cancelling backup archive: ', err);
+      log.error('Error cancelling backup archive: ', err);
     } finally {
       showBackupCancellingNotice(t, $createNotice);
     }
@@ -196,12 +218,12 @@ export const useAppStore = defineStore('app', () => {
     $createNotice: (params: Ui3nNotificationProps) => void,
   ): boolean {
     if (isBackupCancelledError(err)) {
-      w3n.log?.('info', 'Backup creation was cancelled');
+      log.info('Backup creation was cancelled');
       showBackupCancellingNotice(t, $createNotice);
       return false;
     }
 
-    w3n.log('error', 'Backup creation failed: ', err);
+    log.error('Backup creation failed: ', err);
 
     onBackupProgress({
       stage: 'error',
@@ -306,5 +328,6 @@ export const useAppStore = defineStore('app', () => {
     setColorTheme,
     setCustomLogo,
     getAppConfig,
+    applyDebugLoggingFlag,
   };
 });

@@ -22,6 +22,9 @@ import { defineStore } from 'pinia';
 import { appContactsSrvProxy } from '@main/common/services/services-provider';
 import { APP_SETTINGS_DEFAULT, sanitizeAppSettings } from '@main/common/utils/app-settings';
 import type { ContactsAppSettings, ContactsDateFormat } from '@main/types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('SettingsStore');
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<ContactsAppSettings>({ ...APP_SETTINGS_DEFAULT });
@@ -38,7 +41,7 @@ export const useSettingsStore = defineStore('settings', () => {
     try {
       applySettings(await appContactsSrvProxy.getAppSettings());
     } catch (err) {
-      await w3n.log('error', 'Could not read the app settings, the defaults apply', err);
+      log.error('Could not read the app settings, the defaults apply', err);
     }
   }
 

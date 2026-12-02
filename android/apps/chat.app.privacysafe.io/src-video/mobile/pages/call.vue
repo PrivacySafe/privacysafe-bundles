@@ -21,7 +21,10 @@
   import { Ui3nButton } from '@v1nt1248/3nclient-lib';
   import OwnVideo from '@video/common/components/own-video.vue';
   import PeerVideo from '@video/common/components/peer-video.vue';
+  import PeerPlaceholder from '@video/common/components/peer-placeholder.vue';
   import CallParticipants from '@video/common/components/call-participants.vue';
+  import ConnectionDetails from '@video/common/components/connection-details.vue';
+  import { formatClock } from '@video/common/utils/setup-progress';
 
   const {
     t,
@@ -29,10 +32,12 @@
     isGroupChat,
     isParticipantListOpen,
     peerVideos,
-    activePeerVideos,
     connectingPeers,
-    activeConnectingPeers,
-    waitingPeersCount,
+    callTiles,
+    closingInMs,
+    connectionJournal,
+    openConnectionDetails,
+    closeConnectionDetails,
     streams,
     doOnMounted,
     doBeforeUnmount,
@@ -41,7 +46,8 @@
     endCall,
   } = useInCalls();
 
-  const peersNumber = computed(() => size(activePeerVideos.value) + 1);
+  // Every tile takes a cell, with media or still on the way in.
+  const peersNumber = computed(() => size(callTiles.value) + 1);
 
   const participantColumnsNumber = computed(() => {
     if (peersNumber.value <= 3) {
@@ -70,22 +76,10 @@
     :style="mainStyle"
   >
     <div
-      v-if="activeConnectingPeers.length > 0 || waitingPeersCount > 0"
-      :class="$style.connectingBanner"
+      v-if="closingInMs !== null"
+      :class="$style.closingNotice"
     >
-      <div
-        v-for="peer in activeConnectingPeers"
-        :key="peer.peerAddr"
-        :class="[$style.connectingBannerItem, peer.status === 'timeout' && $style.connectingBannerItemMuted]"
-      >
-        {{ peer.statusText }}
-      </div>
-      <div
-        v-if="waitingPeersCount > 0"
-        :class="[$style.connectingBannerItem, $style.connectingBannerItemMuted]"
-      >
-        {{ t('call.text.waiting_for_participants', { count: waitingPeersCount }) }}
-      </div>
+      {{ t('call.text.closing_soon', { time: formatClock(closingInMs) }) }}
     </div>
 
     <div :class="[$style.participant, $style.participantOwn]">
@@ -99,19 +93,33 @@
     </div>
 
     <div
-      v-for="peer in activePeerVideos"
-      :key="peer.peerAddr"
+      v-for="tile in callTiles"
+      :key="tile.peerAddr"
       :class="[$style.participant, $style.participantOther]"
     >
       <peer-video
-        :is-video-on="!peer.videoMuted"
-        :is-audio-on="!peer.audioMuted"
-        :is-reconnecting="peer.isReconnecting"
-        :stream="peer.vaStream"
-        :peer-name="peer.peerName"
-        :peer-addr="peer.peerAddr"
-        :is-host="streams.isHostAddr(peer.peerAddr)"
+        v-if="tile.vaStream"
+        :is-video-on="!tile.videoMuted"
+        :is-audio-on="!tile.audioMuted"
+        :is-reconnecting="tile.isReconnecting"
+        :reconnecting-for-ms="tile.reconnectingForMs"
+        :reconnect-attempt="tile.reconnectAttempt"
+        :setup-view="tile.setupView"
+        :stream="tile.vaStream"
+        :peer-name="tile.peerName"
+        :peer-addr="tile.peerAddr"
+        :is-host="streams.isHostAddr(tile.peerAddr)"
         size="small"
+      />
+      <peer-placeholder
+        v-else
+        :peer-name="tile.peerName"
+        :status-text="tile.statusText"
+        :settled="tile.settled"
+        :setup-view="tile.setupView"
+        :is-host="streams.isHostAddr(tile.peerAddr)"
+        :size="participantColumnsNumber === 1 ? 'normal' : 'small'"
+        @details="openConnectionDetails(tile.peerAddr)"
       />
     </div>
 
@@ -168,6 +176,15 @@
       :peer-videos="peerVideos"
       :connecting-peers="connectingPeers"
       @close="isParticipantListOpen = false"
+      @details="openConnectionDetails"
+    />
+
+    <connection-details
+      v-if="connectionJournal"
+      layout="fullscreen"
+      :peer-name="connectionJournal.peerName"
+      :entries="connectionJournal.entries"
+      @close="closeConnectionDetails"
     />
   </div>
 </template>
@@ -279,39 +296,25 @@
     min-height: var(--spacing-l);
   }
 
-  .connectingBanner {
+  .closingNotice {
     position: absolute;
     left: 50%;
     top: var(--spacing-s);
     transform: translateX(-50%);
     z-index: 2;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    row-gap: var(--spacing-xs);
     max-width: 90%;
-    pointer-events: none;
-  }
-
-  .connectingBannerItem {
     padding: var(--spacing-s) var(--spacing-m);
     border-radius: var(--spacing-s);
-    background-color: var(--info-fill-default);
-    color: var(--info-content-default);
+    background-color: var(--warning-fill-default);
+    color: var(--warning-content-default);
     font-size: 13px;
     font-weight: 500;
     line-height: 1.3;
     text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
     box-shadow:
       0 0 16px 0 var(--shadow-key-1),
       0 0 4px 0 var(--shadow-key-2);
-  }
-
-  .connectingBannerItemMuted {
-    background-color: var(--warning-fill-default);
-    color: var(--warning-content-default);
   }
 </style>

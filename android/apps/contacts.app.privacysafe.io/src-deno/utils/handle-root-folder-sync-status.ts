@@ -20,6 +20,9 @@ import { syncUpload } from '../utils/sync-upload.ts';
 import { syncAdopt } from '../utils/sync-adopt.ts';
 import { resolveRootFolderConflict } from '../utils/resolve-root-folder-conflict.ts';
 import { ContactDB } from '../dataset/contacts-db.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('RootSync');
 
 export async function handleRootFolderSyncStatus({ fs, sqlite, contactDbSrv, emitStorageEvent }: {
   fs: web3n.files.WritableFS;
@@ -58,7 +61,7 @@ export async function handleRootFolderSyncStatus({ fs, sqlite, contactDbSrv, emi
         try {
           await resolveRootFolderConflict({ fs, sqlite, contactDbSrv, emitStorageEvent });
         } catch (err) {
-          await w3n.log('error', 'Could not resolve the root folder conflict', err);
+          log.error('Could not resolve the root folder conflict', err);
           throw err;
         }
         break;

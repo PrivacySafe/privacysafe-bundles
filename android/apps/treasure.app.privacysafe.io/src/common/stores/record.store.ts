@@ -24,6 +24,9 @@ import { appTreasureDenoSrv } from '@/common/services/service-provider';
 import { useAppStore } from '@/common/stores/app.store';
 import type { TreasureGroup, TreasureRecord } from '@shared/@types';
 import { DEFAULT_GROUP, RECORD_TYPE } from '@shared/constants.ts';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('RecordStore');
 
 const MAX_RECENT_LIST_SIZE = 20;
 
@@ -169,7 +172,7 @@ export const useRecordStore = defineStore('records', () => {
   async function updateRecord(id: string, data: Partial<TreasureRecord>): Promise<void> {
     const index = records.value.findIndex(r => r.id === data.id);
     if (index === -1) {
-      console.error(`There is no record with ID '${id}'`);
+      log.error(`There is no record with ID '${id}'`);
       return;
     }
 

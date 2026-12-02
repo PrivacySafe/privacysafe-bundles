@@ -46,6 +46,9 @@ import { isAvatarDataURL, isImageId } from './utils/contact-input-checks.ts';
 import type {
   BackupArchiveError, BackupValidationResult, ContactEvent, RawPerson,
 } from '../src/types/index.ts';
+import { makeLogger } from '../shared-libs/logger.ts';
+
+const log = makeLogger('ContactsBackup');
 
 const COMPRESSION_LEVEL = 6;
 
@@ -424,7 +427,7 @@ export async function contactsBackupSrv({
           // the whole backup - it goes into the metadata instead, so that a
           // contact without a picture afterwards is explainable.
           skippedImages.push(name);
-          await w3n.log('warning', `Avatar ${name} is left out of the backup`, err);
+          log.warn(`Avatar ${name} is left out of the backup`, err);
         }
 
         if ((i > 0) && (i % YIELD_EVERY === 0)) {
@@ -560,8 +563,8 @@ export async function contactsBackupSrv({
         throw new BackupArchiveFailure('no_contacts_db');
       }
       if (ignored.length > 0) {
-        await w3n.log(
-          'info', `Entries of the backup archive left unused: ${ignored.join(', ')}`,
+        log.info(
+          `Entries of the backup archive left unused: ${ignored.join(', ')}`,
         );
       }
 
@@ -571,8 +574,7 @@ export async function contactsBackupSrv({
         archivedRows, ownAddress, Date.now(),
       );
       if (dropped || deduped || ownContactAdded) {
-        await w3n.log(
-          'info',
+        log.info(
           `Restoring ${rows.length} contacts: ${dropped} row(s) had no usable address, `
           + `${deduped} duplicate(s) were folded, own contact ${ownContactAdded ? 'was' : 'was not'} re-added`,
         );
@@ -594,7 +596,7 @@ export async function contactsBackupSrv({
           // An avatar is a data URL of a raster image; any other text from the
           // archive is not written, as the GUI puts avatars into CSS url().
           if (!isImageId(name) || !isAvatarDataURL(txt.trim())) {
-            await w3n.log('warning', `Restore: left out images/${name}, not an avatar`);
+            log.warn(`Restore: left out images/${name}, not an avatar`);
             continue;
           }
 
@@ -659,8 +661,7 @@ export async function contactsBackupSrv({
         // re-enters, and the pass takes the same proc.
         await initialSyncProcess();
       } else {
-        await w3n.log(
-          'info',
+        log.info(
           'Restored data is kept on this device: uploads are held until the root folder is verified',
         );
       }

@@ -277,7 +277,7 @@ export function callInChat({
             info.chatId, info.ownAddr, [clientAddr], hostAddr || undefined, info.callSessionId,
             callIsOn,
           ).catch(err => {
-            w3n.log('error', `Failed immediate re-join heartbeat to ${clientAddr}`, err);
+            log.error(`Failed immediate re-join heartbeat to ${clientAddr}`, err);
           });
         } catch (err) {
           log.error(`scheduleImmediateHeartbeat timer error for ${clientAddr}:`, err);
@@ -392,7 +392,18 @@ export function callInChat({
         + `${info.chatId.chatId} could not be delivered`,
     );
     guiInstance?.notifyOfUndeliveredSignal?.(peerAddr, 'start').catch(err => {
-      w3n.log('error', `Failed to tell the call window about undelivered 'start'`, err);
+      log.error(`Failed to tell the call window about undelivered 'start'`, err);
+    });
+  }
+
+  /**
+   * The platform confirmed an invitation reached the peer's mail server. Tells
+   * the call window, so that the host sees the wait change from "sending the
+   * invitation" to "waiting for an answer".
+   */
+  function reportDeliveredInvite(peerAddr: string): void {
+    guiInstance?.notifyOfDeliveredSignal?.(peerAddr, 'start').catch(err => {
+      log.warn(`Failed to tell the call window about delivered 'start'`, err);
     });
   }
 
@@ -489,8 +500,9 @@ export function callInChat({
               sendWebRTCMsg(info.chatId, peer.addr, info.ownAddr, startMsg, {
                 stillNeeded: () => inviteStillPending(peer.addr),
                 onUndelivered: () => reportUndeliveredInvite(peer.addr),
+                onDelivered: () => reportDeliveredInvite(peer.addr),
               }).catch(err => {
-                w3n.log('error', `Failed to send call-start signal to ${peer.addr}`, err);
+                log.error(`Failed to send call-start signal to ${peer.addr}`, err);
               });
             }
           }
@@ -545,7 +557,7 @@ export function callInChat({
           break;
       }
     } catch (err) {
-      await w3n.log('error', `Error in handling request from video component`, err).catch(() => {});
+      log.error(`Error in handling request from video component`, err);
     }
   }
 
@@ -581,7 +593,7 @@ export function callInChat({
       // explanation at all (2026-08-11 revision).
       log.info(`[${info.ownAddr}] GUI IPC connection closed; finishing call in chat ${info.chatId.chatId}`);
     } else {
-      w3n.log('error', `IPC to video call window threw an error`, err);
+      log.error(`IPC to video call window threw an error`, err);
     }
     onGUIComplete();
   }
@@ -643,7 +655,7 @@ export function callInChat({
         hostAddr,
         hostName,
       }).catch(err => {
-        w3n.log('error', 'Failed to show host-ended-call notification', err);
+        log.error('Failed to show host-ended-call notification', err);
       });
     }
   }
@@ -735,7 +747,7 @@ export function callInChat({
         try {
           await guiInstance.endCall();
         } catch (err) {
-          w3n.log('error', `Failed to close the window of a call that had already ended`, err);
+          log.error(`Failed to close the window of a call that had already ended`, err);
         }
         return;
       }
@@ -767,7 +779,7 @@ export function callInChat({
       try {
         await guiInstance.endCall();
       } catch (err) {
-        w3n.log('error', `Failed to close the call window when stepping aside`, err);
+        log.error(`Failed to close the call window when stepping aside`, err);
       }
     }
     // Claimed before end(), so that the window's own closing - closeSelf leads
@@ -812,7 +824,7 @@ export function callInChat({
       try {
         await guiInstance.endCall();
       } catch (err) {
-        w3n.log('error', `Failed to close the call window when withdrawing the call`, err);
+        log.error(`Failed to close the call window when withdrawing the call`, err);
       }
     }
     guiPostProcessDone = true;
@@ -843,7 +855,7 @@ export function callInChat({
         continue;
       }
       sendWebRTCMsg(info.chatId, peer.addr, info.ownAddr, disconnectMsg).catch(err => {
-        w3n.log('error', `Failed to withdraw the invitation of ${peer.addr}`, err);
+        log.error(`Failed to withdraw the invitation of ${peer.addr}`, err);
       });
     }
     // Nothing of our own call is left to announce, and this is what keeps a
@@ -910,7 +922,7 @@ export function callInChat({
       });
       return true;
     } catch (err) {
-      w3n.log('error', `The call window did not switch to a client of ${winner.hostAddr}`, err);
+      log.error(`The call window did not switch to a client of ${winner.hostAddr}`, err);
       return false;
     }
   }
@@ -1047,14 +1059,14 @@ export function callInChat({
         log.debug(`[${info.ownAddr}] Host ending call, notifying ${info.peers.length} peers`);
         for (const peer of info.peers) {
           sendWebRTCMsg(info.chatId, peer.addr, info.ownAddr, disconnectMsg).catch(err => {
-            w3n.log('error', `Failed to send disconnect to ${peer.addr}`, err);
+            log.error(`Failed to send disconnect to ${peer.addr}`, err);
           });
         }
       } else if (role === 'client' && hostAddr) {
         // Client: notify host about disconnect
         log.debug(`[${info.ownAddr}] Client disconnecting from host: ${hostAddr}`);
         sendWebRTCMsg(info.chatId, hostAddr, info.ownAddr, disconnectMsg).catch(err => {
-          w3n.log('error', `Failed to send disconnect to host ${hostAddr}`, err);
+          log.error(`Failed to send disconnect to host ${hostAddr}`, err);
         });
       }
     }
@@ -1110,7 +1122,7 @@ export function callInChat({
       try {
         await guiInstance.endCall();
       } catch (err) {
-        w3n.log('error', 'endCallInGUI: GUI endCall failed', err);
+        log.error('endCallInGUI: GUI endCall failed', err);
       }
     }
 
@@ -1202,7 +1214,7 @@ export function callInChat({
           info.chatId, info.ownAddr, peerAddrs, hostAddr || undefined, info.callSessionId,
           callIsOn,
         ).catch(err => {
-          w3n.log('error', `Failed to send heartbeat for chat ${info.chatId.chatId}`, err);
+          log.error(`Failed to send heartbeat for chat ${info.chatId.chatId}`, err);
         });
       } catch (err) {
         log.error(`startHeartbeatIfNeeded timer error for chat ${info.chatId.chatId}:`, err);
@@ -1363,7 +1375,7 @@ export function callInChat({
         // declined (a lost 'call-handled-elsewhere' has no other recovery), and it
         // is what puts the cancelled call into the chat history.
         endCallInGUI().catch(err => {
-          w3n.log('error', `Failed to end the call declined by ${peerAddr}`, err);
+          log.error(`Failed to end the call declined by ${peerAddr}`, err);
         });
       } catch (err) {
         log.error(`declineTeardownTimer error for peer ${peerAddr}:`, err);
@@ -1437,7 +1449,7 @@ export function callInChat({
       }
       log.info(`[${info.ownAddr}] ${clientAddr} announced a re-join, ahead of its offer`);
       guiInstance?.notifyOfRejoiningPeer?.(clientAddr).catch(err => {
-        w3n.log('error', `Failed to pass the re-join notice of ${clientAddr} to the call window`, err);
+        log.error(`Failed to pass the re-join notice of ${clientAddr} to the call window`, err);
       });
       return true;
     }
@@ -1466,7 +1478,7 @@ export function callInChat({
         sendCallFullRejection(
           info.chatId, clientAddr, info.ownAddr, connectedCount + 1, info.callSessionId,
         ).catch(err => {
-          w3n.log('error', `Failed to send call-full rejection to ${clientAddr}`, err);
+          log.error(`Failed to send call-full rejection to ${clientAddr}`, err);
         });
         // Do NOT add/register this client — just return
         client.isConnected = false;

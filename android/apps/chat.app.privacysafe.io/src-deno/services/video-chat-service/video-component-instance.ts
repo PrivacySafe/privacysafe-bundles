@@ -38,6 +38,7 @@ export const VIDEO_WINDOW_METHODS_CALLED_HERE: (keyof VideoChatComponent)[] = [
   'endCall',
   'handleWebRTCSignal',
   'notifyOfUndeliveredSignal',
+  'notifyOfDeliveredSignal',
   'notifyOfRejoiningPeer',
   'switchToClientOf',
 ];
@@ -94,6 +95,7 @@ export async function videoComponentInstance(
     close,
     getListenerForChannelTo,
     notifyOfUndeliveredSignal: (peer, stage) => guiSrv.notifyOfUndeliveredSignal(peer, stage),
+    notifyOfDeliveredSignal: (peer, stage) => guiSrv.notifyOfDeliveredSignal(peer, stage),
     notifyOfRejoiningPeer: peer => guiSrv.notifyOfRejoiningPeer(peer),
     switchToClientOf: target => guiSrv.switchToClientOf(target),
   };

@@ -27,6 +27,10 @@
 // - the web one works, but writes only from a focused document. By the time a
 //   value is to be cleared the user is usually pasting it elsewhere; then the
 //   clearing is done when the window gets focus back.
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Clipboard');
+
 export const CLIPBOARD_CLEAR_DELAY_MS = 30_000;
 
 interface TextClipboard {
@@ -142,7 +146,7 @@ export async function copySecret(value: string, delayMs = CLIPBOARD_CLEAR_DELAY_
   try {
     await writeText(value);
   } catch (err) {
-    console.error('Error copying to clipboard. ', err);
+    log.error('Error copying to clipboard. ', err);
     return;
   }
 

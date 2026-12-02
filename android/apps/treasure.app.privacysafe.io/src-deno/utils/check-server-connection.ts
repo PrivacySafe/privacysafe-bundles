@@ -15,6 +15,9 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 import type { TreasureEvent } from '../../shared/@types/common.types.ts';
+import { makeLogger } from '../../shared/logger.ts';
+
+const log = makeLogger('ServerConnection');
 
 /**
  * How long a request to the storage server may take before the server counts
@@ -85,7 +88,7 @@ export async function checkServerConnection(
     if ((err as web3n.ConnectException).type === 'connect') {
       emitEvent?.({ event: 'server:reachability', payload: { reachable: false } });
     } else {
-      console.error('🔥 Error while checking server connection. ', err);
+      log.error('🔥 Error while checking server connection. ', err);
     }
     return false;
   }

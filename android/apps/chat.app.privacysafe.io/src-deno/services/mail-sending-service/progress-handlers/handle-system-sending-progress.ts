@@ -16,6 +16,9 @@
 */
 import type { LocalMetadataInDelivery } from '../../../../types/chat.types.ts';
 import { removeMsgFromDelivery } from '../../chat-service/utils/_msgs-related-methods.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('HandleSystemSendingProgress');
 
 /**
  * Handles the progress of sending system messages to peers.
@@ -47,8 +50,7 @@ export async function handleSystemSendingProgress({
   const localMeta = progress.localMeta as LocalMetadataInDelivery | undefined;
   const event = localMeta?.chatSystemData?.event;
 
-  await w3n.log(
-    'info',
+  log.info(
     `System message sent: event=${event ?? 'N/A'}, allDone=${progress.allDone}, ` +
       `chatMessageId=${localMeta?.chatMessageId || 'N/A'}`,
   );

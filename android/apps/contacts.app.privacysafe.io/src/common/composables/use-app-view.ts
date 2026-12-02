@@ -53,6 +53,9 @@ import { useBackupRestore } from '@main/common/composables/use-backup-restore';
 import { syncStuckWarningKey } from '@main/common/utils/sync-stuck-warning';
 import BackupCreatingDialog from '@main/common/components/dialogs/backup-creating-dialog.vue';
 import AppSettingsDialog from '@main/common/components/dialogs/app-settings-dialog.vue';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('AppView');
 
 export type AppViewInstance = ReturnType<typeof useAppView>;
 
@@ -145,9 +148,9 @@ export function useAppView() {
     // an error would be the same crying wolf that was just cleaned out of these
     // logs. Anything else is a real failure and keeps the exception with it.
     if (isFirstRunWithoutNetwork) {
-      await w3n.log('info', 'App storage is not reachable: the first run of this app needs the network');
+      log.info('App storage is not reachable: the first run of this app needs the network');
     } else {
-      await w3n.log('error', 'Contacts service is unavailable', err);
+      log.error('Contacts service is unavailable', err);
     }
   }
 
@@ -292,7 +295,7 @@ export function useAppView() {
           return;
         }
 
-        w3n.log('error', 'Error watching contact events. ', e);
+        log.error('Error watching contact events. ', e);
       },
       complete: () => contactsSrvConnection.close(),
     });
@@ -303,7 +306,7 @@ export function useAppView() {
     try {
       reportServerReachability(await appContactsSrvProxy.getServerReachability());
     } catch (err) {
-      await w3n.log('info', 'Could not ask the contacts service whether the server is reachable', err);
+      log.info('Could not ask the contacts service whether the server is reachable', err);
     }
 
     await fetchContacts({ withFullOverload: true });
@@ -336,10 +339,10 @@ export function useAppView() {
       try {
         await initializeWithService();
         persistentWarning.value = undefined;
-        await w3n.log('info', 'Contacts service connected after the window had started without it');
+        log.info('Contacts service connected after the window had started without it');
         return;
       } catch (err) {
-        await w3n.log('info', 'Contacts service connected, but the window could not start on it', err);
+        log.info('Contacts service connected, but the window could not start on it', err);
         return;
       }
     }

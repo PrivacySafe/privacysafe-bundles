@@ -17,7 +17,7 @@
 
 <script lang="ts" setup>
 import { Ui3nIcon } from '@v1nt1248/3nclient-lib';
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
   iconBytes?: Uint8Array;
@@ -25,22 +25,29 @@ const props = defineProps<{
   size?: string;
 }>();
 
-const url = computed(() => {
-  if (props.iconBytes) {
-    const blob = new Blob([props.iconBytes as BlobPart], { type: 'image/png' });
-    return window.URL.createObjectURL(blob);
-  } else if (props.iconUrl) {
-    return props.iconUrl
-  } else {
-    return undefined;
-  }
-});
+/**
+ * Object URL made here from iconBytes. Each one is revoked when the bytes
+ * change or the component unmounts; a URL given in iconUrl is not ours to revoke.
+ */
+const urlFromBytes = ref<string>();
+
+watch(
+  () => props.iconBytes,
+  (iconBytes, _, onCleanup) => {
+    if (!iconBytes) {
+      urlFromBytes.value = undefined;
+      return;
+    }
+    const blobUrl = window.URL.createObjectURL(new Blob([iconBytes as BlobPart], { type: 'image/png' }));
+    urlFromBytes.value = blobUrl;
+    onCleanup(() => window.URL.revokeObjectURL(blobUrl));
+  },
+  { immediate: true },
+);
+
+const url = computed(() => urlFromBytes.value ?? props.iconUrl);
 
 const iconSize = computed(() => props.size || '32');
-
-onBeforeUnmount(() => {
-  url.value && window.URL.revokeObjectURL(url.value);
-});
 </script>
 
 <template>

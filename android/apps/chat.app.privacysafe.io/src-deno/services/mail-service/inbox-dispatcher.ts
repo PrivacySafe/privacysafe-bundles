@@ -31,6 +31,7 @@ import {
   MAX_WATERMARK_LAG,
 } from '../../../shared-libs/constants/index.ts';
 import { makeLogger } from '../../../shared-libs/logger.ts';
+import { isMsgNotFound, uniqueByMsgId } from './inbox-listing.ts';
 import { areAddressesEqual } from '../../../shared-libs/address-utils.ts';
 import { removeMessageFromInbox } from '../../utils/inbox-utils.ts';
 import type { BlacklistTracker } from '../contacts-service/contacts-blacklist.ts';
@@ -347,7 +348,7 @@ export async function inboxDispatcher({
     // take" is a question only we can answer.
     const listMessages = await startupStage(
       'mail/catch-up-list',
-      () => w3n.mail!.inbox.listMsgs(scanFrom).catch(err => w3n.log('error', `Fail to list messages`, err)),
+      () => w3n.mail!.inbox.listMsgs(scanFrom).catch(err => log.error(`Fail to list messages`, err)),
       15000,
     );
 
@@ -367,8 +368,13 @@ export async function inboxDispatcher({
     await startupStage('mail/catch-up-handle', () => handleListedInboxMessages(listMessages), 15000);
   }
 
-  async function handleListedInboxMessages(listMessages: web3n.asmail.MsgInfo[]): Promise<void> {
+  async function handleListedInboxMessages(listedWithRepeats: web3n.asmail.MsgInfo[]): Promise<void> {
     const now = Date.now();
+    // The listing repeats ids: on 2026-12-01 a single scan carried one id up to
+    // 11 times, and 589 failed fetches were only 242 messages. Every repeat was
+    // a full getMsg() round, which is where minutes of a start went.
+    const listMessages = uniqueByMsgId(listedWithRepeats);
+    let gone = 0;
     const webrtcCandidates: Array<{ msg: ChatIncomingMessage; webrtcMsg: WebRTCMsg }> = [];
     let queuedChat = 0;
     let stale = 0;
@@ -416,7 +422,7 @@ export async function inboxDispatcher({
             `Catch-up scan: message ${msgId} from blacklisted sender ${msg.sender} ignored; removing from server inbox`,
           );
           await removeMessageFromInbox(msgId).catch(err =>
-            w3n.log('error', `Fail to remove blacklisted inbox message ${msgId}`, err),
+            log.error(`Fail to remove blacklisted inbox message ${msgId}`, err),
           );
           chatMsgsCommitter.recordProcessed(deliveryTS);
           continue;
@@ -444,22 +450,35 @@ export async function inboxDispatcher({
           );
           await db
             .scheduleInboxMsgRemoval(msgId)
-            .catch(err => w3n.log('error', `Fail to schedule removal of stale call system message ${msgId}`, err));
+            .catch(err => log.error(`Fail to schedule removal of stale call system message ${msgId}`, err));
         } else {
           queuedChat += 1;
           handleIncomingMessage(msg);
         }
       } catch (e) {
+        if (isMsgNotFound(e)) {
+          // Removed from the server after the listing was made (the inbox is
+          // shared, another device of the user removed it). There is nothing
+          // left to retry: holding the watermark for it only made every
+          // following start re-scan the same stretch of the inbox.
+          gone += 1;
+          chatMsgsCommitter.recordProcessed(deliveryTS);
+          continue;
+        }
         // Same as above: a failed fetch must not be jumped over by the
         // watermark, or this message is never listed again.
         failed += 1;
         failureFloor.recordFailure(deliveryTS);
-        w3n.log('error', `Fail to get message ${msgId}`, e);
+        log.error(`Fail to get message ${msgId}`, e);
       }
     }
 
     log.info(
-      `Catch-up scan handled ${listMessages.length} message(s): ${queuedChat} queued as chat ` +
+      `Catch-up scan handled ${listMessages.length} message(s)` +
+        (listedWithRepeats.length !== listMessages.length
+          ? ` (the listing had ${listedWithRepeats.length} entries, ids repeated)`
+          : '') +
+        `, ${gone} already gone from the server: ${queuedChat} queued as chat ` +
         `(${syncPhantoms} sync phantom(s), ${ownSyncPhantoms} of them from this device ` +
         `${thisDeviceId}), ${webrtcCandidates.length} webrtc, ${stale} stale call sysmsg(s), ` +
         `${blacklisted} blacklisted, ${failed} failed to fetch`,
@@ -487,7 +506,7 @@ export async function inboxDispatcher({
       );
       seenMsgIds.add(msg.msgId);
       removeMessageFromInbox(msg.msgId).catch(err =>
-        w3n.log('error', `Fail to remove withdrawn 'start' ${msg.msgId} from inbox`, err),
+        log.error(`Fail to remove withdrawn 'start' ${msg.msgId} from inbox`, err),
       );
     }
 
@@ -528,13 +547,13 @@ export async function inboxDispatcher({
         );
         if (!keptAlready) {
           removeMessageFromInbox(msgId).catch(err =>
-            w3n.log('error', `Fail to remove blacklisted inbox message ${msgId}`, err),
+            log.error(`Fail to remove blacklisted inbox message ${msgId}`, err),
           );
         }
         chatMsgsCommitter.recordProcessed(incomingChatMsg.deliveryTS);
         chatMsgsProc
           .startOrChain(processQueuedChatMsg)
-          .catch(err => w3n.log('error', `Chat message queue run failed`, err));
+          .catch(err => log.error(`Chat message queue run failed`, err));
         return;
       }
 
@@ -561,7 +580,7 @@ export async function inboxDispatcher({
         // cheap no-op.
         webRTCMsgsProc
           .startOrChain(processQueuedWebRTCMsg)
-          .catch(err => w3n.log('error', `WebRTC message queue run failed`, err));
+          .catch(err => log.error(`WebRTC message queue run failed`, err));
         return;
       }
 
@@ -574,10 +593,9 @@ export async function inboxDispatcher({
       // See the matching comment on the webrtc queue above.
       chatMsgsProc
         .startOrChain(processQueuedChatMsg)
-        .catch(err => w3n.log('error', `Chat message queue run failed`, err));
+        .catch(err => log.error(`Chat message queue run failed`, err));
     } catch (err) {
       log.error(`Failed to handle incoming message ${msg?.msgId}:`, err);
-      w3n.log('error', `Failed to handle incoming message ${msg?.msgId}`, err).catch(() => {});
     }
   }
 
@@ -592,7 +610,7 @@ export async function inboxDispatcher({
             log.error(`Error in inbox message subscriber callback:`, err);
           }
         },
-        error: err => w3n.log('error', `Inbox subscribe error: `, err),
+        error: err => log.error(`Inbox subscribe error: `, err),
       }),
     15000,
   );
@@ -617,7 +635,6 @@ export async function inboxDispatcher({
   // is over the scan's own batch.
   startupStage('mail/catch-up', () => handleMissedInboxMessages(), 15000).catch(err => {
     log.error(`Catch-up scan of the inbox failed:`, err);
-    w3n.log('error', `Catch-up scan of the inbox failed`, err).catch(() => {});
   });
 
   return {

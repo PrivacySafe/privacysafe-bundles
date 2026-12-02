@@ -24,7 +24,10 @@ import {
 } from '../../../../types/asmail-msgs.types.ts';
 import { chatIdToString, generateChatMessageId } from '../../../../shared-libs/chat-ids.ts';
 import { registerHeartbeatDelivery } from './heartbeat-delivery.ts';
-import { sendWebRTCSignal } from '../../../../shared-libs/webrtc-signalling.ts';
+import {
+  CONFIRM_DELIVERY_ENABLED,
+  sendWebRTCSignal,
+} from '../../../../shared-libs/webrtc-signalling.ts';
 import { sendSystemDeletableMessage } from '../../mail-sending-service/index.ts';
 import { withoutBlockedRecipients } from '../../../../shared-libs/blocked-recipients.ts';
 import { MAX_CALL_PARTICIPANTS } from '../constants.ts';
@@ -200,7 +203,7 @@ export async function sendHeartbeat(
       },
     });
   } catch (err) {
-    await w3n.log('error', `Fail to add heartbeat message to delivery`, err);
+    log.error(`Fail to add heartbeat message to delivery`, err);
   }
   // NOTE: Delivery message cleanup is handled by delivery-monitor.ts
   // after progress.allDone. Manual rmMsg() here causes
@@ -251,7 +254,7 @@ export async function sendCallFullRejection(
   if (result.ok) {
     log.debug(`[sendCallFullRejection] Sent call-full rejection to ${peerAddr} (${currentParticipants}/${MAX_CALL_PARTICIPANTS})`);
   } else {
-    await w3n.log('error', `Fail to deliver call-full rejection to ${peerAddr}`, result.err);
+    log.error(`Fail to deliver call-full rejection to ${peerAddr}`, result.err);
   }
 }
 
@@ -299,7 +302,7 @@ export async function sendCallDeclined(
   if (result.ok) {
     log.debug(`[sendCallDeclined] Sent call-declined to host ${hostAddr}`);
   } else {
-    await w3n.log('error', `Fail to deliver call-declined to host ${hostAddr}`, result.err);
+    log.error(`Fail to deliver call-declined to host ${hostAddr}`, result.err);
   }
 }
 
@@ -345,7 +348,7 @@ export async function sendCallCollision(
   if (result.ok) {
     log.debug(`[sendCallCollision] Told ${rivalHostAddr} of our call in the same chat`);
   } else {
-    await w3n.log('error', `Fail to tell ${rivalHostAddr} of our call in the same chat`, result.err);
+    log.error(`Fail to tell ${rivalHostAddr} of our call in the same chat`, result.err);
   }
 }
 
@@ -408,7 +411,7 @@ export async function sendCallHandledElsewhere(
           : (inCall ? 'already going on' : (joined ? 'answered' : 'declined'))} here`,
     );
   } else {
-    await w3n.log('error', `Fail to tell own devices that the call was handled here`, result.err);
+    log.error(`Fail to tell own devices that the call was handled here`, result.err);
   }
 }
 
@@ -471,8 +474,7 @@ export async function relayRejoinHeartbeat(
       `[relayRejoinHeartbeat] Passed the heartbeat of ${hostAddr} on to own devices`,
     );
   } else {
-    await w3n.log(
-      'error', `Fail to pass the heartbeat of ${hostAddr} on to own devices`, result.err,
+    log.error(`Fail to pass the heartbeat of ${hostAddr} on to own devices`, result.err,
     );
   }
 }
@@ -612,6 +614,13 @@ export interface SendWebRTCMsgOpts {
    * it triggered are spent. For telling the user; the recovery has been tried.
    */
   onUndelivered?: (peerAddr: string, err: unknown) => void;
+  /**
+   * Called when the platform confirmed the delivery. Never on a send that was
+   * merely queued: with confirmation off the result says "the core took the
+   * message", and passing that on as "delivered" is the misreading that made a
+   * 'start' lost on the server look fine (2026-08-12).
+   */
+  onDelivered?: (peerAddr: string) => void;
 }
 
 export async function sendWebRTCMsg(
@@ -630,7 +639,7 @@ export async function sendWebRTCMsg(
   const sysMsgSent = (webrtcMsg.stage === 'disconnect')
     ? sendSystemMgsAboutDisconnectWebRTC({
       ownAddr, chatId, recipients: [peerAddr], callSessionId: webrtcMsg.callSessionId,
-    }).catch(err => w3n.log('error', `Fail to send system message about webrtc disconnect`, err))
+    }).catch(err => log.error(`Fail to send system message about webrtc disconnect`, err))
     : undefined;
 
   const { ok } = await sendWebRTCSignal({
@@ -650,6 +659,10 @@ export async function sendWebRTCMsg(
     reportFailure: CONFIRMED_DELIVERY_STAGES.has(webrtcMsg.stage),
     onFailure: opts?.onUndelivered,
   });
+
+  if (ok && CONFIRM_DELIVERY_ENABLED && CONFIRMED_DELIVERY_STAGES.has(webrtcMsg.stage)) {
+    opts?.onDelivered?.(peerAddr);
+  }
 
   await sysMsgSent;
 

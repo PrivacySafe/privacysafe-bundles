@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script lang="ts" setup>
-  import { computed, ref, useTemplateRef } from 'vue';
+  import { computed, ref, useTemplateRef, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { storeToRefs } from 'pinia';
   import isEmpty from 'lodash/isEmpty';
@@ -38,9 +38,17 @@
   const totalPages = computed(() => Math.ceil(size(appLaunchers.value) / ITEMS_PER_SCREEN));
   const currentScreenItems = computed(() => {
     const start = currentPage.value * ITEMS_PER_SCREEN;
-    return (appLaunchers.value || [])
-      .sort((a, b) => (a.name.toLowerCase() > b.name.toLowerCase() ? 1 : -1))
+    // A copy is sorted: sorting the store's own array would change store state from a computed.
+    return [...(appLaunchers.value || [])]
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
       .slice(start, start + ITEMS_PER_SCREEN);
+  });
+
+  // When apps are removed, the current page may no longer exist.
+  watch(totalPages, pages => {
+    if (currentPage.value > Math.max(pages - 1, 0)) {
+      currentPage.value = Math.max(pages - 1, 0);
+    }
   });
 
   const { isSwiping } = useSwipe(target, {
@@ -208,6 +216,7 @@
     transform: translateX(100%);
     opacity: 0;
   }
+
   .slide-next-leave-to {
     transform: translateX(-100%);
     opacity: 0;
@@ -217,6 +226,7 @@
     transform: translateX(-100%);
     opacity: 0;
   }
+
   .slide-prev-leave-to {
     transform: translateX(100%);
     opacity: 0;

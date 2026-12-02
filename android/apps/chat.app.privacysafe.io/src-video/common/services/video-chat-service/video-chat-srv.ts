@@ -215,6 +215,27 @@ export function registerUndeliveredInviteHandler(
 }
 
 /**
+ * UI-level handler for an invitation the platform confirmed as delivered (host
+ * side). Set by use-in-calls, which records it in that participant's progress.
+ */
+let deliveredInviteHandler: ((peerAddr: string) => void) | undefined;
+
+/**
+ * Register UI-level handler for delivered invitations. Returns unregister.
+ * Called from use-in-calls when call page is active.
+ */
+export function registerDeliveredInviteHandler(
+  handler: (peerAddr: string) => void,
+): () => void {
+  deliveredInviteHandler = handler;
+  return () => {
+    if (deliveredInviteHandler === handler) {
+      deliveredInviteHandler = undefined;
+    }
+  };
+}
+
+/**
  * UI-level handler for a peer announcing its return to the call (host side).
  * Set by use-in-calls, which is where the host channel lives - the store keeps
  * only the *signalling* channel, and announcing a re-join needs the host
@@ -451,6 +472,23 @@ export function useVideoChatSrv(): VideoChatComponent {
   }
 
   /**
+   * The platform confirmed that a signal reached the peer's mail server.
+   *
+   * Only 'start' is acted on: it turns "sending the invitation" into "waiting
+   * for an answer" on that participant's tile. Dropped when the call page is
+   * not mounted - unlike a failed delivery there is nothing to catch up on, the
+   * next thing heard from the peer says as much and more.
+   */
+  async function notifyOfDeliveredSignal(
+    peerAddr: string, stage: WebRTCMsg['stage'],
+  ): Promise<void> {
+    log.info(`'${stage}' to ${peerAddr} was delivered`);
+    if (stage === 'start') {
+      deliveredInviteHandler?.(peerAddr);
+    }
+  }
+
+  /**
    * A peer told the background it is re-joining, ahead of its SDP offer.
    *
    * Host-only by construction: only the host's background sends this notice on,
@@ -587,6 +625,7 @@ export function useVideoChatSrv(): VideoChatComponent {
     startVideoCallComponentForChat,
     handleWebRTCSignal,
     notifyOfUndeliveredSignal,
+    notifyOfDeliveredSignal,
     notifyOfRejoiningPeer,
     switchToClientOf,
     watchRequests,

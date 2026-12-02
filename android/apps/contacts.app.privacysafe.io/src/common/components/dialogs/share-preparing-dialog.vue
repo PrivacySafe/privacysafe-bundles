@@ -31,6 +31,9 @@
   import { isBackupCancelledError } from '@main/common/store/app/backup-restore';
   import { chatApp, inboxApp } from '@main/common/constants';
   import type { OpenChatCmdArg, OpenInboxCmdArg, ShareChannel } from '@main/types';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ShareDialog');
 
   const props = defineProps<{
     contactIds: string[];
@@ -120,7 +123,7 @@
         return;
       }
 
-      await w3n.log('error', 'Error while sharing contacts', err);
+      log.error('Error while sharing contacts', err);
       $createNotice({ type: 'error', content: t('share.progress.error'), duration: 5000 });
       finish('close');
     }

@@ -59,6 +59,9 @@ import { processOrphanedForChatCreation } from './handle-incoming-sync.ts';
 import type { ResyncCtx } from './msg-resync.ts';
 import { chatEntityId } from './sync-versions.ts';
 import { findMemberKey, isAddressList, isMembersRecord, normalizeChatName } from './peer-input-checks.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatCreation');
 
 export async function chatCreation({
   data,
@@ -90,7 +93,7 @@ export async function chatCreation({
     try {
       await processOrphanedForChatCreation(data, emit, filesStore, chatId, ownAddr, resync);
     } catch (err) {
-      await w3n.log('error', `Failed to process orphaned syncs buffered before chat ${chatId.chatId} existed`, err);
+      log.error(`Failed to process orphaned syncs buffered before chat ${chatId.chatId} existed`, err);
     }
   }
   /**
@@ -208,8 +211,7 @@ export async function chatCreation({
         const fixed = await data.updateMessageRecord({ chatId, chatMessageId }, { timestamp });
         if (fixed) {
           emit.message.updated(fixed);
-          await w3n.log(
-            'info',
+          log.info(
             `Restamped the 'invitation accepted' record ${chatMessageId} from ${existingMsg.timestamp} `
               + `to the message's deliveryTS ${timestamp}, so that it sits where it belongs in history.`,
           );
@@ -513,7 +515,7 @@ export async function chatCreation({
     // invited the user ('invited' here) used to switch the chat on by sending an
     // acceptance of its own, without the user ever deciding.
     if (chat.status !== 'initiated') {
-      await w3n.log('warning', `Acceptance from ${chat.peerCAddr} of a chat in status ${chat.status}; ignoring it`);
+      log.warn(`Acceptance from ${chat.peerCAddr} of a chat in status ${chat.status}; ignoring it`);
       await data.scheduleInboxMsgRemoval(msgId);
       return false;
     }
@@ -559,8 +561,7 @@ export async function chatCreation({
     // every message the user sent to the group from then on.
     const senderKey = findMemberKey(chat.members, incomingMessage.sender);
     if (!senderKey) {
-      await w3n.log(
-        'warning',
+      log.warn(
         `Acceptance from ${incomingMessage.sender}, who is not a member of group ${chat.chatId}; ignoring it`,
       );
       await data.scheduleInboxMsgRemoval(incomingMessage.msgId);
@@ -852,7 +853,21 @@ export async function chatCreation({
     }
 
     if (chatId.isGroupChat) {
-      const updatedChat = await data.updateGroupChatRecord(chatId.chatId, { status: 'accepted' });
+      // Accepting is the one place that says the user has accepted. An admin's
+      // list of who accepted no longer does (it does not speak for the user,
+      // see handleUpdateMembersInvitationData), and for a week nothing did:
+      // the status moved to 'accepted' while the user's own `hasAccepted`
+      // stayed false, so the group never switched on, and a call in it was
+      // dropped as a call from a chat not accepted here (2026-12-02).
+      const members = { ...(chat as GroupChatDbEntry).members };
+      const ownKey = findMemberKey(members, ownAddr);
+      if (ownKey) {
+        members[ownKey] = { ...members[ownKey], hasAccepted: true };
+      }
+      const updatedChat = await data.updateGroupChatRecord(chatId.chatId, {
+        status: 'accepted',
+        ...(ownKey ? { members } : {}),
+      });
       emit.chat.updated(updatedChat);
 
       if (updatedChat) {

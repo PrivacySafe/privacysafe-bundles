@@ -35,14 +35,17 @@ export function useAppsUpdates() {
     closeOldVersionApps,
   } = appsStore;
 
-  const allAppsInSystem = computed(() => applicationsInSystem.value.map(a => a.appId));
+  /**
+   * Apps listed on the page: with an update available, being updated right now
+   * (to show its progress), or with an old version left to close after an update.
+   */
   const appsThatNeedUpdate = computed(() =>
-    allAppsInSystem.value.filter(appId => {
-      const appProcesses = processes.value[appId];
-      const app = applicationsInSystem.value.find(a => a.appId === appId);
-      const versionInUpdate = updateVersionIn(app!);
-      return !appProcesses && versionInUpdate;
-    }),
+    applicationsInSystem.value
+      .filter(
+        app =>
+          !!updateVersionIn(app) || !!processes.value[app.appId] || !!restart.value?.apps?.includes(app.appId),
+      )
+      .map(app => app.appId),
   );
 
   const platformProc = computed(() => processes.value[PLATFORM_ID]) as ComputedRef<ProcessInfo[] | undefined>;
@@ -52,6 +55,15 @@ export function useAppsUpdates() {
   );
   const downloadPlatformProc = computed(() =>
     platformProc.value?.find(({ procType }) => procType === 'downloading'),
+  );
+  /**
+   * The platform is listed while an update is available, being downloaded, or
+   * waiting for a restart, so that progress and "Restart to Update" are shown.
+   */
+  const showPlatformItem = computed(
+    () =>
+      !!w3n.system.platform?.downloader &&
+      (!!platform.value.availableUpdates || !!downloadPlatformProc.value || needToRestartPlatformAfterUpdate.value),
   );
 
   const canBeAppsUpdated = computed(() =>
@@ -99,6 +111,7 @@ export function useAppsUpdates() {
     needToRestartPlatformAfterUpdate,
     canBePlatformUpdated,
     downloadPlatformProc,
+    showPlatformItem,
 
     applicationsInSystem,
     appsThatNeedUpdate,

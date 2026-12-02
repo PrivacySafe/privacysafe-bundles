@@ -30,6 +30,9 @@ import {
   type ImportField,
 } from '@main/common/utils/contacts-import';
 import type { ImportedContact, Person } from '@main/types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('ContactsImport');
 
 export interface ImportConflict {
   existing: Person;
@@ -55,7 +58,7 @@ async function storeAvatar(dataURL: string | undefined): Promise<string | undefi
     return avatarId;
   } catch (err) {
     // A contact without its picture is still worth importing.
-    await w3n.log('warning', 'Fail to store an avatar of an imported contact', err);
+    log.warn('Fail to store an avatar of an imported contact', err);
     return undefined;
   }
 }
@@ -148,7 +151,7 @@ export function useContactsImport(importId: string) {
     });
 
     if ('errorType' in res) {
-      await w3n.log('warning', `Imported contact ${incoming.mail} is not added: ${res.errorMessage}`);
+      log.warn(`Imported contact ${incoming.mail} is not added: ${res.errorMessage}`);
       stats.value.skipped += 1;
     } else {
       stats.value.added += 1;
@@ -183,7 +186,7 @@ export function useContactsImport(importId: string) {
 
     const res = await upsertContact(contact);
     if ('errorType' in res) {
-      await w3n.log('warning', `Contact ${existing.mail} is not updated by import: ${res.errorMessage}`);
+      log.warn(`Contact ${existing.mail} is not updated by import: ${res.errorMessage}`);
       stats.value.skipped += 1;
       return;
     }
@@ -191,7 +194,7 @@ export function useContactsImport(importId: string) {
     // Removed only once the contact no longer points at it.
     if (takesNewAvatar && existing.avatarId && (existing.avatarId !== contact.avatarId)) {
       await appContactsSrvProxy.deleteImage(existing.avatarId).catch(err =>
-        w3n.log('warning', `Fail to remove a replaced avatar ${existing.avatarId}`, err),
+        log.warn(`Fail to remove a replaced avatar ${existing.avatarId}`, err),
       );
     }
     stats.value.updated += 1;
@@ -239,7 +242,7 @@ export function useContactsImport(importId: string) {
         try {
           await processContact(incoming, addsNew);
         } catch (err) {
-          await w3n.log('error', `Fail to import contact ${incoming.mail}`, err);
+          log.error(`Fail to import contact ${incoming.mail}`, err);
           stats.value.skipped += 1;
         }
 

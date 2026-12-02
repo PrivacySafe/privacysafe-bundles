@@ -36,6 +36,9 @@
   import RecordEditor from '@/common/components/record-editor.vue';
   import CardEditor from '@/common/components/card-editor.vue';
   import BankCardEditor from '@/common/components/bank-card-editor.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('EditRecordDialog');
 
   const props = defineProps<{
     record?: TreasureRecord;
@@ -116,7 +119,7 @@
 
       emits('action', { event: 'confirm', data: recordData.value });
     } catch (err) {
-      console.error('Error updating images of the custom user card. ', err);
+      log.error('Error updating images of the custom user card. ', err);
       $createNotice({
         type: 'error',
         content: 'Something went wrong. Error updating images of the custom user card.',

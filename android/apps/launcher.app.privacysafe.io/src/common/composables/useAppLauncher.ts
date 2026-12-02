@@ -4,6 +4,9 @@ import { storeToRefs } from 'pinia';
 import { AppLaunchers, Launcher } from '@/common/types';
 import { useAppsStore } from '@/common/store/apps.store';
 import { useAppStore } from '@/common/store/app.store';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('AppLauncher');
 
 export function useAppLauncher(props: ComputedRef<AppLaunchers>) {
   const { t } = useI18n();
@@ -41,7 +44,13 @@ export function useAppLauncher(props: ComputedRef<AppLaunchers>) {
 
   function launchDefault(ev: Event) {
     const devtools = (ev as PointerEvent).ctrlKey;
-    startLauncher(props.value.defaultLauncher!, devtools || allowShowingDevtool.value);
+    const launcher = props.value.defaultLauncher;
+    if (!launcher) {
+      return;
+    }
+    startLauncher(launcher, devtools || allowShowingDevtool.value).catch(err =>
+      log.error(`Starting app ${appId.value} failed`, err),
+    );
   }
 
   return {

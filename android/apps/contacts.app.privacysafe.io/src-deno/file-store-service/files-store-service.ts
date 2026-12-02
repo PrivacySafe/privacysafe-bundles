@@ -17,6 +17,9 @@
 import { SingleProc } from '../../shared-libs/processes/single.ts';
 import { randomStr } from '../../src/common/services/base/random.ts';
 import { isUploadInFlight } from '../utils/upload-state.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('FilesStore');
 
 export interface FilesStoreService {
   saveFile({ base64, id }: { base64: string; id?: string }): Promise<string>;
@@ -33,7 +36,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
 
   async function saveFile({ base64, id }: { base64: string; id?: string }): Promise<string> {
     if (!base64) {
-      w3n.log('error', 'There is no data to save to the file');
+      log.error('There is no data to save to the file');
       throw new Error('There is no data to save to the file');
     }
 
@@ -42,7 +45,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
       await fileProc.startOrChain(() => fs.writeTxtFile(entityId, base64));
       return entityId;
     } catch (e) {
-      w3n.log('error', `Error saving the image file ${entityId}. `, e);
+      log.error(`Error saving the image file ${entityId}. `, e);
       throw new Error(`Error saving the image file ${entityId}`);
     }
   }
@@ -80,7 +83,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
         return '';
       }
 
-      w3n.log('error', `Error getting file ${entityId}. `, e);
+      log.error(`Error getting file ${entityId}. `, e);
     }
   }
 
@@ -91,8 +94,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
     // turns it into an orphan, which removeUnnecessaryImageFiles collects on the
     // next sweep - so the deletion still happens, just later.
     if (await isUploadInFlight(fs, entityId)) {
-      w3n.log(
-        'info',
+      log.info(
         `Deletion of file ${entityId} is left to the next sweep: its upload is in flight`,
       );
       return;
@@ -101,7 +103,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
     try {
       await fileProc.startOrChain(() => fs.deleteFile(entityId));
     } catch (e) {
-      w3n.log('error', `Error deleting file ${entityId}. `, e);
+      log.error(`Error deleting file ${entityId}. `, e);
     }
   }
 
@@ -113,7 +115,7 @@ export async function filesStoreService(fs: web3n.files.WritableFS): Promise<Fil
       }
       await Promise.allSettled(promises);
     } catch (e) {
-      w3n.log('error', `Error deleting files ${entityIds.join(', ')}. `, e);
+      log.error(`Error deleting files ${entityIds.join(', ')}. `, e);
     }
   }
 

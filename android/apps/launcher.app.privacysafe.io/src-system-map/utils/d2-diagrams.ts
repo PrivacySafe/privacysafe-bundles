@@ -17,6 +17,9 @@
 
 import { D2 } from '@terrastruct/d2';
 import { copy as copyJSON } from '@/common/lib-common/json-utils';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('SystemMap');
 
 export function toDataForDiagram(apps: AppData[]): DiagramAppData[] {
   const data = copyJSON(apps as DiagramAppData[]);
@@ -34,7 +37,7 @@ export function toDataForDiagram(apps: AppData[]): DiagramAppData[] {
       toPlatform: connectionsToPlatform(app),
     };
   }
-  console.log(data);
+  log.debug(`Diagram data for ${data.length} apps`, data);
   return data;
 }
 
@@ -282,9 +285,22 @@ function connectionsToPlatform(app: DiagramAppData): ConnectionToPlatform[] {
     .flatMap(c => c);
 }
 
+/**
+ * Escapes a string for a double-quoted d2 string. Names, services and commands
+ * come from other apps' manifests: unescaped, a `"` or `${...}` in one of them
+ * breaks the whole map, or adds shapes of its own to it.
+ */
+export function d2Str(s: string): string {
+  return String(s)
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/\r?\n/g, '\\n');
+}
+
 function d2ForApp(app: DiagramAppData): string {
   const labelLine = `
-  label: "${app.name} (v.${app.version})"
+  label: "${d2Str(`${app.name} (v.${app.version})`)}"
   `;
   return `
   ${app.diagramId}: {${
@@ -316,7 +332,7 @@ function d2ForApps(apps: DiagramAppData[]): string {
 function d2ForComponent(component: DiagramAppComponentData): string {
   return `
     ${component.diagramId}: {
-      label: "${component.entrypoint}"
+      label: "${d2Str(component.entrypoint)}"
       shape: ${component.runtime === 'web-gui' ? 'page' : 'rectangle'}
       style.font-size: 16
     }
@@ -326,7 +342,7 @@ function d2ForComponent(component: DiagramAppComponentData): string {
 function d2ForService(srv: AppService): string {
   return `
     ${srv.diagramId}: {
-      label: "${srv.service}"
+      label: "${d2Str(srv.service)}"
       shape: hexagon
       style.font-size: 16
     }
@@ -336,7 +352,7 @@ function d2ForService(srv: AppService): string {
 function d2ForStartCmd(cmd: AppCmd): string {
   return `
     ${cmd.diagramId}: {
-      label: "${cmd.cmd}"
+      label: "${d2Str(cmd.cmd)}"
       shape: step
       style.font-size: 16
     }
@@ -373,7 +389,7 @@ function d2ForInAppConnection(conn: ConnectionInApp): string {
       }
 
       const missing = generateMissingElement(`X missing ${conn.cmdName}`);
-      return `${conn.comp} -> ${missing.diagramId}`;
+      return missing.shape + `${conn.comp} -> ${missing.diagramId}`;
     }
 
     // no default
@@ -386,7 +402,7 @@ function generateMissingElement(label: string): { shape: string; diagramId: stri
   missingElementCounter += 1;
   const shape = `
     ${diagramId}: {
-      label: "${label}"
+      label: "${d2Str(label)}"
       shape: diamond
     }
   `;
@@ -410,7 +426,7 @@ function d2ForConnectionToOtherApp(conn: ConnectionToOtherApp): string {
       }
 
       const missing = generateMissingElement(`X missing ${conn.cmdName} from app ${conn.appId}`);
-      return `${conn.comp} -> ${missing.diagramId}`;
+      return missing.shape + `${conn.comp} -> ${missing.diagramId}`;
     }
 
     // no default

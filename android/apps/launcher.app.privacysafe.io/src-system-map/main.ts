@@ -25,21 +25,22 @@ import i18n from '@/common/data/i18';
 import App from '@sys-map/pages/map.vue';
 import { createPinia } from 'pinia';
 import { dialogs, notifications, storeNotifications, vueBus } from '@v1nt1248/3nclient-lib/plugins';
+import { initLogging, makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('SystemMapMain');
 
 function initialApp() {
+  initLogging();
   try {
     const pinia = createPinia();
     pinia.use(storeNotifications);
 
     const app = createApp(App);
-    app.config.compilerOptions.isCustomElement = tag => {
-      return tag.startsWith('ui3n-');
-    };
 
     app.use(pinia).use(i18n).use(vueBus).use(dialogs).use(notifications);
     app.mount('#map');
   } catch (err) {
-    console.error('🔥 ERROR CREATE APP. ', err);
+    log.error('Creating the app failed', err);
   }
 }
 

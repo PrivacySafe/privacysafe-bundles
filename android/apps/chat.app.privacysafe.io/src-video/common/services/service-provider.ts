@@ -40,6 +40,7 @@ export const VIDEO_WINDOW_IPC_METHODS: (keyof VideoChatComponent)[] = [
   'endCall',
   'handleWebRTCSignal',
   'notifyOfUndeliveredSignal',
+  'notifyOfDeliveredSignal',
   'notifyOfRejoiningPeer',
   'switchToClientOf',
 ];

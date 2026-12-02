@@ -61,6 +61,7 @@ import {
   SUPERSEDED_REOFFER_MIN_INTERVAL_MILLIS,
 } from './webrtc-utils';
 import { setupPeerConnection } from './shared-pc-setup';
+import { setupEventOfIceProgress, type SetupEvent } from '@video/common/utils/setup-progress';
 import { buildScreenAddr, createProxyStreamForScreen } from './shared-screen-share';
 import {
   buildSlotReservation,
@@ -211,6 +212,19 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     onHostEndedCall,
   } = params;
 
+  /**
+   * Reports a step of the link's setup to the UI (see
+   * ClientChannelParams.onSetupEvent). Guarded: an indicator must never be able
+   * to break the negotiation it is watching.
+   */
+  function noteSetup(event: SetupEvent): void {
+    try {
+      params.onSetupEvent?.(event);
+    } catch (err) {
+      console.warn(`[Client ${ownAddr}] Setup-progress observer failed:`, err);
+    }
+  }
+
   const participantCount = params.participantCount ?? 2;
   const videoQuality = getVideoQualityConfig(participantCount);
   const isGroupCall = !!params.isGroupCall;
@@ -329,8 +343,10 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
       console.warn(
         `[Client ${ownAddr}] Offer retries exhausted; leaving recovery to link watchdogs`,
       );
+      noteSetup({ kind: 'retries-exhausted' });
       reportLinkFailure('offer retries exhausted');
     },
+    onScheduled: info => noteSetup({ kind: 'retry-scheduled', ...info }),
     // Which negotiation is retrying: still joining, or a mid-call renegotiation
     // (a screen share, above all). From the bare `Scheduling retry N/M` line the
     // two were indistinguishable, which is what made the group-call log of
@@ -423,6 +439,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
       `[Client ${ownAddr}] Reconnect cycle #${reconnectCycleAttempt} to Host in ${delay}ms (${reason})`,
     );
     onConnectionStateChange('reconnecting');
+    noteSetup({ kind: 'reconnect-cycle', attempt: reconnectCycleAttempt, inMs: delay });
     reconnectCycleTimer = setTimeout(() => {
       reconnectCycleTimer = null;
       if (isClosed || (peerConnection?.connectionState === 'connected')) {
@@ -1019,6 +1036,12 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
           signalingChannel.flushCandidates?.();
         }
       },
+      onIceProgress: e => {
+        const event = (peerConnection === pc) ? setupEventOfIceProgress(e) : undefined;
+        if (event) {
+          noteSetup(event);
+        }
+      },
       onConnectionStateChange: state => {
         if (state === 'connected') {
           clearReconnectFailureTimer();
@@ -1197,6 +1220,9 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
         // `delivered` is "not reported failed", not "confirmed" — see
         // sendSignalViaAsmail. The authoritative outcome line is logged there.
         console.log(`[Client ${ownAddr}] SDP Offer sent to Host (not reported failed: ${delivered})`);
+        if (delivered) {
+          noteSetup({ kind: 'offer-sent' });
+        }
         if (!delivered) {
           offerRetryWatcher.schedule(true);
         }
@@ -1324,6 +1350,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     offerRetryWatcher.clear();
 
     console.log(`[Client ${ownAddr}] Applying SDP Answer from Host`);
+    noteSetup({ kind: 'answer-received' });
     await applyAnswerWithRecovery(peerConnection, answer, {
       label: `[Client ${ownAddr}]`,
       onRollbackReoffer: () => negotiate(),

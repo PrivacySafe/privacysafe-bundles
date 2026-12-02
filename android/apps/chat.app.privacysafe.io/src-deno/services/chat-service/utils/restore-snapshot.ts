@@ -71,6 +71,9 @@ import {
 } from './sync-versions.ts';
 import { clearPinnedMessageIfDeleted } from './chat-pinning.ts';
 import { isValidPinnedAt } from './chat-list-pinning.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('RestoreSnapshot');
 
 /** An archive is not trusted to hold a well-formed pin mark. */
 function validPinnedAtOrNull(v: unknown): number | null {
@@ -331,9 +334,9 @@ async function applyChat(
           settings: record.settings,
           pinnedMsgId,
           pinnedAt: validPinnedAtOrNull(record.pinnedAt),
-        }).catch(async err => {
+        }).catch(err => {
           // A malformed members/admins column costs ONE chat, not the archive.
-          await w3n.log('error', `Restore skips chat ${record.chatId}: its record cannot be inserted`, err);
+          log.error(`Restore skips chat ${record.chatId}: its record cannot be inserted`, err);
           return undefined;
         })
       : await db.addOTOChatRecord({
@@ -346,8 +349,8 @@ async function applyChat(
           settings: record.settings,
           pinnedMsgId,
           pinnedAt: validPinnedAtOrNull(record.pinnedAt),
-        }).catch(async err => {
-          await w3n.log('error', `Restore skips chat ${record.peerCAddr}: its record cannot be inserted`, err);
+        }).catch(err => {
+          log.error(`Restore skips chat ${record.peerCAddr}: its record cannot be inserted`, err);
           return undefined;
         });
 

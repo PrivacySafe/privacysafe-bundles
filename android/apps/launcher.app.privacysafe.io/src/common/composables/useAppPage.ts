@@ -21,13 +21,16 @@ import { NOTIFICATIONS_KEY, NotificationsPlugin, VUEBUS_KEY, VueBusPlugin } from
 import { useAppStore } from '@/common/store/app.store';
 import { useAppsStore } from '@/common/store/apps.store';
 import type { GlobalEvents } from '@/common/types';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('AppPage');
 
 export type AppViewInstance = ReturnType<typeof useAppPage>;
 
 export function useAppPage() {
   const { t } = useI18n();
   const appStore = useAppStore();
-  const { appVersion, user, connectivityStatus, appElement, customLogoSrc, lang } = storeToRefs(appStore);
+  const { appVersion, user, connectivityStatus, appElement, customLogoSrc } = storeToRefs(appStore);
 
   const appsStore = useAppsStore();
   const { restart, applicationsInSystem, platform } = storeToRefs(appsStore);
@@ -90,7 +93,7 @@ export function useAppPage() {
       }
 
       default: {
-        console.log('user: ', action);
+        log.info(`Opening dashboard of user ${action}`);
         if (w3n.system.otherOpenUsers?.openDashboardOf) {
           return w3n.system.otherOpenUsers.openDashboardOf(action);
         }
@@ -117,6 +120,12 @@ export function useAppPage() {
           ? t('update_check.updates_found', { numOfUpdates: `${numOfUpdates}` })
           : t('update_check.no_updates');
       $createNotice({ content, type: 'success' });
+    } catch (err) {
+      log.error('Checking for updates failed', err);
+      $createNotice({
+        content: t('update_check.messages.error.updates'),
+        type: 'error',
+      });
     } finally {
       checkProcIsOn.value = false;
     }
@@ -155,18 +164,30 @@ export function useAppPage() {
       if (connectivityStatus.value === 'online') {
         await checkAndInstallAllUpdates();
       }
-    });
+    }).catch(err => log.error('Start-up check of apps and updates failed', err));
   }
 
   async function addAppFromFile() {
-    const filesWithApps = await w3n.shell!.fileDialogs!.openFileDialog!('Choose 3NWeb App file', 'Add App', true, {
+    const openFileDialog = w3n.shell?.fileDialogs?.openFileDialog;
+    if (!openFileDialog) {
+      return;
+    }
+    const filesWithApps = await openFileDialog(t('dialog.add-app-file.title'), t('dialog.add-app-file.btn'), true, {
       filters: [{ name: '', extensions: ['3nw', '3nweb', 'zip'] }],
     });
     if (!filesWithApps) {
       return;
     }
     for (const file of filesWithApps) {
-      await addAppPackFromFile(file);
+      try {
+        await addAppPackFromFile(file);
+      } catch (err) {
+        log.error(`Adding an app from file ${file.name} failed`, err);
+        $createNotice({
+          content: t('app.add.error'),
+          type: 'error',
+        });
+      }
     }
   }
 
@@ -176,7 +197,7 @@ export function useAppPage() {
 
       triggerOnStart();
     } catch (e) {
-      console.error('App view mounting error:', e);
+      log.error('App view mounting error', e);
       throw e;
     }
   }

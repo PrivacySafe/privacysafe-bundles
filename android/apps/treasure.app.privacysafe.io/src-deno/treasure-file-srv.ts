@@ -20,6 +20,9 @@ import { GROUPS_FILE_NAME, IMAGES_FOLDER, RECENT_FILE_NAME } from '../shared/con
 import { isSafeFileId } from './utils/record-input-checks.ts';
 import type { TreasureGroup, TreasureRecord } from '../shared/@types/common.types.ts';
 import type { TreasureFileSrv } from './srv.types.ts';
+import { makeLogger } from '../shared/logger.ts';
+
+const log = makeLogger('FileSrv');
 
 /**
  * Ids found in records - the record's own, its images' - are used as file names
@@ -47,7 +50,7 @@ export async function treasureFileSrv(
 
   async function saveFile(data: TreasureRecord | TreasureGroup[], fileName?: string): Promise<string> {
     if (!data) {
-      w3n.log('error', 'There is no data to save to the file');
+      log.error('There is no data to save to the file');
       throw new Error('There is no data to save to the file');
     }
 
@@ -75,7 +78,7 @@ export async function treasureFileSrv(
       });
       return fileNameUsed;
     } catch (err) {
-      w3n.log('error', `Error saving the file ${fileNameUsed}. `, err);
+      log.error(`Error saving the file ${fileNameUsed}. `, err);
       throw new Error(`Error saving the file ${fileNameUsed}.`, { cause: err });
     }
   }
@@ -89,7 +92,7 @@ export async function treasureFileSrv(
       : fileName || (data as TreasureRecord).id;
 
     if (!fileNameUsed) {
-      w3n.log('error', 'The filename argument is missing');
+      log.error('The filename argument is missing');
       throw new Error('The filename argument is missing');
     }
     if (!fileName && !Array.isArray(data)) {
@@ -121,7 +124,7 @@ export async function treasureFileSrv(
             }),
       );
     } catch (err) {
-      w3n.log('error', `Error getting file ${fileName}. `, err);
+      log.error(`Error getting file ${fileName}. `, err);
       throw new Error(`Error getting file ${fileName}`, { cause: err });
     }
   }
@@ -133,7 +136,7 @@ export async function treasureFileSrv(
       await fileProc.startOrChain(async () => await fs.writeBytes(`${IMAGES_FOLDER}/${fileId}`, data.bytes));
       return fileId;
     } catch (err) {
-      w3n.log('error', `Error saving the file ${fileId}. `, err);
+      log.error(`Error saving the file ${fileId}. `, err);
       throw new Error(`Error saving the file ${fileId}.`, { cause: err });
     }
   }
@@ -148,7 +151,7 @@ export async function treasureFileSrv(
       if ((err as web3n.files.FileException).notFound) {
         throw err;
       }
-      w3n.log('error', `Error getting image file ${fileId}. `, err);
+      log.error(`Error getting image file ${fileId}. `, err);
       throw new Error(`Error getting image file ${fileId}`, { cause: err });
     }
   }
@@ -161,7 +164,7 @@ export async function treasureFileSrv(
         await fileProc.startOrChain(async () => await fs.deleteFile(fileName));
       }
     } catch (err) {
-      w3n.log('error', `Error deleting file ${fileName}. `, err);
+      log.error(`Error deleting file ${fileName}. `, err);
       throw new Error(`Error deleting file ${fileName}`, { cause: err });
     }
   }

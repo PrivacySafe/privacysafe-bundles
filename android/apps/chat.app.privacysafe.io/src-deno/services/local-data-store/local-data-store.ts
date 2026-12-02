@@ -21,6 +21,9 @@ import type { AutoBackupState } from '../../types/delivery-srv.types.ts';
 import { SingleProc } from '../../../shared-libs/processes/single.ts';
 import { randomStr } from '../../../shared-libs/randomStr.ts';
 import type { LocalDataStore, DeliveryServiceData } from '../../types';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('LocalDataStore');
 
 /** How often the local data file is re-read to see whose stamp it carries. */
 const FOREIGN_INSTANCE_CHECK_MILLIS = 30_000;
@@ -178,7 +181,7 @@ export async function localDataStore(): Promise<LocalDataStore> {
    */
   async function observeSyncStamp(ts: number) {
     if (!isPlausibleSyncStamp(ts, Date.now())) {
-      await w3n.log('warning', `Sync stamp ${ts} is not plausible; the sync clock is not advanced to it`);
+      log.warn(`Sync stamp ${ts} is not plausible; the sync clock is not advanced to it`);
       return;
     }
     if (ts > (data.lastSyncClockTs ?? 0)) {
@@ -213,8 +216,7 @@ export async function localDataStore(): Promise<LocalDataStore> {
     }
     data.otherDeviceSeen = { deviceId, at: Date.now() };
     await saveOrderly();
-    await w3n.log(
-      'info',
+    log.info(
       `First phantom from another device of this user (${deviceId}); this device is `
         + `synchronizing from now on, and says so in the GUI.`,
     );
@@ -284,10 +286,9 @@ export async function localDataStore(): Promise<LocalDataStore> {
   function startForeignInstanceWatch(onForeign: (evidence: string) => void): () => void {
     let consecutiveNotFoundReads = 0;
 
-    async function reportAndStop(evidence: string): Promise<void> {
+    function reportAndStop(evidence: string): void {
       clearInterval(interval);
-      await w3n.log(
-        'error',
+      log.error(
         `Another instance of this app works with the same local data folder (${evidence}). `
           + `Both instances therefore use device id ${data.appDeviceId}, so neither applies the `
           + `other's sync phantoms and both write the same databases. Synchronization between `
@@ -305,14 +306,13 @@ export async function localDataStore(): Promise<LocalDataStore> {
         } catch (err) {
           const isNotFound = !!(err as web3n.files.FileException)?.notFound;
           consecutiveNotFoundReads = isNotFound ? (consecutiveNotFoundReads + 1) : 0;
-          await w3n.log(
-            'error',
+          log.error(
             `Failed to re-read ${DELIVERY_SERVICE_DATA_FILE_NAME}`
               + (isNotFound ? ` (not found, ${consecutiveNotFoundReads} time(s) in a row)` : ''),
             err,
           );
           if (consecutiveNotFoundReads >= NOT_FOUND_READS_FOR_VERDICT) {
-            await reportAndStop(
+            reportAndStop(
               `${DELIVERY_SERVICE_DATA_FILE_NAME} cannot be read any more - the version of its object `
                 + `that this instance knows was removed from under it`,
             );
@@ -324,12 +324,12 @@ export async function localDataStore(): Promise<LocalDataStore> {
         if (!foreignStamp || (foreignStamp === ourInstanceStamp)) {
           return;
         }
-        await reportAndStop(
+        reportAndStop(
           `${DELIVERY_SERVICE_DATA_FILE_NAME} now carries instance stamp ${foreignStamp} `
             + `instead of ours ${ourInstanceStamp}`,
         );
       } catch (err) {
-        w3n.log('error', 'Foreign instance watch pass failed', err).catch(() => {});
+        log.error('Foreign instance watch pass failed', err);
       }
     }, FOREIGN_INSTANCE_CHECK_MILLIS);
 
@@ -351,8 +351,7 @@ export async function localDataStore(): Promise<LocalDataStore> {
     if (wait.firstAskAt && ((now - wait.firstAskAt) >= INITIAL_CHATS_ASK_WINDOW_MILLIS)) {
       delete data.initialChatsSnapshot;
       await saveOrderly();
-      await w3n.log(
-        'info',
+      log.info(
         `No answer to ${wait.requestIds.length} ask(s) for all chats since ${new Date(wait.firstAskAt).toISOString()}; `
           + `not asking any more`,
       );

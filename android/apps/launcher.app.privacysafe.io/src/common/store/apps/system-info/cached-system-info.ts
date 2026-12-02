@@ -20,6 +20,9 @@ import { getDynamicLaunchersLocations, getLaunchersForUser } from '@/common/lib-
 import { AppInfo } from '@/common/types';
 import { SingleProc } from '@v1nt1248/3nclient-lib/utils';
 import { compare as compareSemVer } from 'semver';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('SystemInfo');
 
 type WritableFS = web3n.files.WritableFS;
 type FileException = web3n.files.FileException;
@@ -91,8 +94,13 @@ export function makeSystemInfo(
     const { addedOrChanged, removed } = diffAppVersions(appVersions, apps);
 
     if (addedOrChanged.size === 0 && removed.size === 0) {
+      log.debug('Apps refresh: no changes');
       return stateTS;
     }
+    log.debug(
+      `Apps refresh: changed [${[...addedOrChanged.keys()].join(', ')}], removed [${[...removed].join(', ')}]`,
+      Object.fromEntries(addedOrChanged),
+    );
 
     stateTS = Date.now();
 
@@ -194,7 +202,7 @@ async function getAppInfo(
     return;
   }
   if (m.appDomain !== id) {
-    w3n.log('error', `Application with id ${id} has manifest with a different app domain field ${m.appDomain}`);
+    log.error(`Application with id ${id} has manifest with a different app domain field ${m.appDomain}`);
     return;
   }
 
@@ -249,7 +257,7 @@ async function getAppLaunchers(id: string, m: AppManifest | undefined): Promise<
     return;
   }
   if (m.appDomain !== id) {
-    w3n.log('error', `Application with id ${id} has manifest with a different app domain field ${m.appDomain}`);
+    log.error(`Application with id ${id} has manifest with a different app domain field ${m.appDomain}`);
     return;
   }
 
@@ -319,18 +327,15 @@ function diffAppVersions(
   removed: Set<string>;
 } {
   const addedOrChanged = new Map<string, AppVersions>();
-  const same = new Set<string>();
   const removed = new Set<string>();
   for (const [id, appVersions] of Object.entries(newApps)) {
     const prevApp = prevApps[id];
     if (!prevApp || !areVersionsSame(prevApp.versions, appVersions)) {
       addedOrChanged.set(id, appVersions);
-    } else {
-      same.add(id);
     }
   }
-  for (const [id] of Object.entries(newApps)) {
-    if (!same.has(id) && !addedOrChanged.has(id)) {
+  for (const id of Object.keys(prevApps)) {
+    if (!(id in newApps)) {
       removed.add(id);
     }
   }

@@ -37,7 +37,7 @@
         :class="$style.field"
       >
         <dt :class="$style.label">
-          {{ t('app.info.tags', 'Tags') }}
+          {{ t('app.info.tags') }}
         </dt>
         <dd :class="$style.value">
           <app-tags :tags="tags" />
@@ -112,7 +112,7 @@
     user-select: text;
   }
 
-  @media (max-width: 480px) {
+  @media (width <= 480px) {
     .field {
       grid-template-columns: minmax(0, 1fr);
       gap: var(--spacing-xs);

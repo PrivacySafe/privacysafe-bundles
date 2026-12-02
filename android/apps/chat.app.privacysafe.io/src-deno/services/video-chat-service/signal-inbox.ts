@@ -106,12 +106,12 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
     }
     if ((verdict === 'drop-ended-session') && (opts?.stage === 'disconnect')) {
       removeMessageFromInbox(msgId, undefined, MSG_REMOVAL_DELAY_MILLIS).catch(err => {
-        w3n.log('error', `Failed to remove dropped 'disconnect' from inbox`, err);
+        log.error(`Failed to remove dropped 'disconnect' from inbox`, err);
       });
       return;
     }
     removeMessageFromInbox(msgId).catch(err => {
-      w3n.log('error', `Failed to remove dropped signal from inbox`, err);
+      log.error(`Failed to remove dropped signal from inbox`, err);
     });
   }
 
@@ -150,7 +150,7 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
       const now = Date.now();
       const since = Math.max(now - PURGE_SCAN_BACK_MILLIS, 0);
       const list = await w3n.mail!.inbox.listMsgs(since).catch(err => {
-        w3n.log('error', `purgeStaleWebRTCMessages: listMsgs failed`, err);
+        log.error(`purgeStaleWebRTCMessages: listMsgs failed`, err);
         return undefined;
       });
       if (!list) {
@@ -177,7 +177,7 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
         );
       }
     } catch (err) {
-      w3n.log('error', `purgeStaleWebRTCMessages failed`, err);
+      log.error(`purgeStaleWebRTCMessages failed`, err);
     }
   }
 
@@ -221,7 +221,7 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
         // what stops its ringtone. Taking it out at once was the one path that
         // didn't wait, and the ringing device could miss the end of the call.
         removeMessageFromInbox(msgId, undefined, MSG_REMOVAL_DELAY_MILLIS).catch(err => {
-          w3n.log('error', `Failed to remove handled 'disconnect' from inbox`, err);
+          log.error(`Failed to remove handled 'disconnect' from inbox`, err);
         });
       } else if (webrtcMsg.stage === 'heartbeat') {
         // Here it feeds this window's host-silence watchdog; on a neighbouring
@@ -229,7 +229,7 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
         // button. One reader, one message, one inbox - so it waits (see
         // HEARTBEAT_RETENTION_MILLIS).
         removeMessageFromInbox(msgId, undefined, HEARTBEAT_RETENTION_MILLIS).catch(err => {
-          w3n.log('error', `Failed to remove handled heartbeat from inbox`, err);
+          log.error(`Failed to remove handled heartbeat from inbox`, err);
         });
       } else {
         // Fire-and-forget: this runs inside the single WebRTC message queue,
@@ -237,7 +237,7 @@ export function makeSignalInbox(ctx: VideoChatCtx) {
         // I/O into the latency of every following signal — client B's offer
         // used to wait behind the removal of client A's ICE candidates.
         removeMessageFromInbox(msgId).catch(err => {
-          w3n.log('error', `Failed to remove handled signal from inbox`, err);
+          log.error(`Failed to remove handled signal from inbox`, err);
         });
       }
     } else {

@@ -14,6 +14,10 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('ObjProcessing');
+
 // A type predicate rather than a plain boolean: callers narrow a string-or-object
 // field on it, and without the narrowing each such branch needs its own cast.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -55,7 +59,7 @@ export function safeJsonParse<T>(value: string | null): T | null {
   try {
     return JSON.parse(value) as T;
   } catch (e) {
-    console.warn('JSON parsing error. ', e);
+    log.warn('JSON parsing error. ', e);
     return null;
   }
 }

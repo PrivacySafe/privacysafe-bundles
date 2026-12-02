@@ -34,6 +34,8 @@
   }>();
   const emits = defineEmits<{
     (event: 'close'): void;
+    /** Open the connection journal of this participant. */
+    (event: 'details', peerAddr: string): void;
   }>();
 
   const { t } = useI18n();
@@ -109,6 +111,15 @@
           </div>
 
           <div :class="$style.flag">
+            <ui3n-button
+              type="icon"
+              size="small"
+              color="transparent"
+              icon="round-info"
+              icon-color="var(--color-icon-button-tritery-default)"
+              icon-size="16"
+              @click.stop.prevent="() => emits('details', item.peerAddr)"
+            />
             <div :class="$style.activeFlag" />
           </div>
         </div>
@@ -138,6 +149,16 @@
               </span>
             </div>
           </div>
+
+          <ui3n-button
+            type="icon"
+            size="small"
+            color="transparent"
+            icon="round-info"
+            icon-color="var(--color-icon-button-tritery-default)"
+            icon-size="16"
+            @click.stop.prevent="() => emits('details', item.peerAddr)"
+          />
         </div>
       </div>
     </div>
@@ -275,6 +296,8 @@
     min-width: 36px;
     display: flex;
     justify-content: flex-end;
+    align-items: center;
+    column-gap: var(--spacing-xs);
   }
 
   .activeFlag {

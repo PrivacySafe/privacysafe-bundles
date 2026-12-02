@@ -20,7 +20,9 @@
   import { Ui3nRadio, Ui3nRadioGroup, Ui3nSlider, Ui3nSwitch } from '@v1nt1248/3nclient-lib';
   import { fetchData, filterForFormFactor } from '@sys-map/utils/apps-data';
   import { svgWithApps, toDataForDiagram } from '@sys-map/utils/d2-diagrams';
+  import { makeLogger } from '@/common/utils/logger';
 
+  const log = makeLogger('SystemMap');
   const { t } = useI18n();
 
   let appsData: AppData[] = [];
@@ -63,34 +65,54 @@
     },
   );
 
-  async function renderSVG(applyFF = true): Promise<void> {
-    const filteredApps = applyFF ? filterForFormFactor(formFactor.value, appsData) : appsData;
+  /** Number of the latest render: an older render that finishes later must not replace a newer map. */
+  let latestRender = 0;
 
-    mapSvg.value = await svgWithApps(toDataForDiagram(filteredApps), {
-      direction: renderDirection.value,
-      theme: sketchTheme.value
-        ? {
-            sketch: true,
-            themeID: 4,
-            darkThemeID: 200,
-          }
-        : undefined,
-    });
+  async function renderSVG(applyFF = true): Promise<void> {
+    latestRender += 1;
+    const renderNum = latestRender;
+    try {
+      const filteredApps = applyFF ? filterForFormFactor(formFactor.value, appsData) : appsData;
+      const svg = await svgWithApps(toDataForDiagram(filteredApps), {
+        direction: renderDirection.value,
+        theme: sketchTheme.value
+          ? {
+              sketch: true,
+              themeID: 4,
+              darkThemeID: 200,
+            }
+          : undefined,
+      });
+      if (renderNum === latestRender) {
+        mapSvg.value = svg;
+      }
+    } catch (err) {
+      log.error('Rendering the system map failed', err);
+    }
   }
 
   onMounted(async () => {
-    const apps = await fetchData(async apps => {
-      appsData = apps;
-      await renderSVG(false);
-    });
+    try {
+      const apps = await fetchData(async apps => {
+        appsData = apps;
+        await renderSVG(false);
+      });
 
-    appsData = apps;
-    await renderSVG();
+      appsData = apps;
+      await renderSVG();
+    } catch (err) {
+      log.error('Loading data for the system map failed', err);
+    }
   });
 
   onBeforeUnmount(() => {
     applyingZoom.stop();
     applyingFF.stop();
+    for (const { iconBlobURL } of appsData) {
+      if (iconBlobURL) {
+        URL.revokeObjectURL(iconBlobURL);
+      }
+    }
   });
 </script>
 

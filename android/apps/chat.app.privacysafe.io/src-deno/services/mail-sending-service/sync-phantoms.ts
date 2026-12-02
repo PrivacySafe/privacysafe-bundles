@@ -287,12 +287,21 @@ export async function queueSyncPhantom({
   phantom,
   versions,
   entity,
+  journalTs,
 }: {
   db: DB;
   ownAddr: string;
   phantom: SyncPhantom;
   versions?: SyncVersionWrite[];
   entity?: Pick<PendingSyncMsgEntry, 'entityType' | 'entityId' | 'aspect'>;
+  /**
+   * When the phantom entered the journal, if that is not the time of the change
+   * it carries. The journal ages rows out by this (dropExpiredSyncPhantoms), and
+   * a phantom that re-announces an old change now - an answer to a resync ask -
+   * would otherwise be dropped in the very pass that was to send it. Its own
+   * `timestamp` stays the change's: that is the ordering token receivers use.
+   */
+  journalTs?: number;
 }): Promise<void> {
   const describedBy = entity ?? versions?.[0];
   if (!describedBy) {
@@ -304,7 +313,7 @@ export async function queueSyncPhantom({
       entityType: describedBy.entityType,
       entityId: describedBy.entityId,
       aspect: describedBy.aspect,
-      ts: phantom.timestamp,
+      ts: journalTs ?? phantom.timestamp,
       payload: JSON.stringify(phantom),
     },
     versions,
@@ -468,7 +477,7 @@ function reportPassOutcome(outcome: SyncPassOutcome): void {
   } catch (err) {
     // A reporting failure must not turn into a failure of the pass: the sink is
     // an indicator, and the phantoms are the work.
-    w3n.log('error', `Sync pass outcome sink threw`, err);
+    log.error(`Sync pass outcome sink threw`, err);
   }
 }
 
@@ -491,7 +500,7 @@ function reportDeliveryOutcome(outcome: 'delivered' | 'failed'): void {
   try {
     deliveryOutcomeSink?.(outcome);
   } catch (err) {
-    w3n.log('error', `Sync delivery outcome sink threw`, err);
+    log.error(`Sync delivery outcome sink threw`, err);
   }
 }
 
@@ -525,8 +534,7 @@ function scheduleReleaseRetry(db: DB, ownAddr: string, backOff: boolean): void {
   retryTimer = setTimeout(
     () => {
       retryTimer = undefined;
-      releasePendingSyncPhantoms(db, ownAddr).catch(err => w3n.log(
-        'error', `Retry pass over the journal of sync phantoms failed`, err,
+      releasePendingSyncPhantoms(db, ownAddr).catch(err => log.error(`Retry pass over the journal of sync phantoms failed`, err,
       ));
     },
     RELEASE_RETRY_DELAYS_MILLIS[retryStep],
@@ -664,8 +672,7 @@ export function releasePendingSyncPhantoms(db: DB, ownAddr: string): Promise<Syn
 async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomReleaseResult> {
   const dropped = await db.dropExpiredSyncPhantoms(Date.now());
   if (dropped > 0) {
-    await w3n.log(
-      'error',
+    log.error(
       `Dropped ${dropped} sync phantom(s) older than the synchronization window. ` +
         `The changes they announce will not reach other devices of this user.`,
     );
@@ -694,8 +701,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
     await db.deletePendingSyncPhantom(row.id);
   }
   if (superseded.length > 0) {
-    await w3n.log(
-      'info',
+    log.info(
       `Dropped ${superseded.length} sync phantom(s) superseded by a newer change of the same aspect; `
         + `${release.length} left to send.`,
     );
@@ -729,8 +735,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
   }
 
   if (isCallInProgress?.()) {
-    await w3n.log(
-      'info',
+    log.info(
       `Holding ${releasable.length} sync phantom(s) in the journal while a call is on; `
         + `they go out when it ends.`,
     );
@@ -751,7 +756,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
     try {
       phantom = JSON.parse(row.payload) as SyncPhantom;
     } catch (err) {
-      await w3n.log('error', `Unreadable payload of a queued sync phantom ${row.id}; dropping it.`, err);
+      log.error(`Unreadable payload of a queued sync phantom ${row.id}; dropping it.`, err);
       forgetFlightOfRow(row.id);
       await db.deletePendingSyncPhantom(row.id);
       continue;
@@ -800,8 +805,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
       );
     } catch (err) {
       forgetFlightOfRow(row.id);
-      await w3n.log(
-        'error',
+      log.error(
         `Failed to hand a queued sync phantom (${describeJournalRow(row)}) ` +
           `to delivery; it stays in the journal.`,
         err,
@@ -814,8 +818,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
       // Trying them all would make each local change wait out one connection
       // timeout per queued phantom, so an offline device would get slower
       // with every change it makes.
-      await w3n.log(
-        'info',
+      log.info(
         `Sync phantom release stopped after ${handed} phantom(s); `
           + `${countPhantomsAwaitingRelease(db)} awaiting release `
           + `(attempt ${attempts} of the failed one).`,
@@ -843,8 +846,7 @@ async function runReleasePass(db: DB, ownAddr: string): Promise<SyncPhantomRelea
 
   const inFlight = countFlightsAwaitingOutcome(Date.now(), PHANTOM_FLIGHT_GRACE_MS);
   if ((superseded.length > 0) || (left > 0)) {
-    await w3n.log(
-      'info',
+    log.info(
       `Sync phantom pass: handed ${handed}, ${inFlight} awaiting an outcome, `
         + `${left} awaiting release, ${superseded.length} superseded.`,
     );

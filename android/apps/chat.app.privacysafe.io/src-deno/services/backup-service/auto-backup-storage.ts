@@ -30,6 +30,9 @@
 //  - N5/N6: remote-change events may come late or not at all, so nothing here
 //    waits for one - the state is always asked for with status().
 import { AUTO_BACKUP_FILE_SUFFIX, AUTO_BACKUP_FOLDER } from '../../../shared-libs/constants/auto-backup.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('AutoBackupStorage');
 
 export interface AutoBackupStorage {
   /** Names of the files in the folder, after bringing it up to the server's version. */
@@ -245,7 +248,7 @@ export function syncedAutoBackupStorage({
       } else {
         await fs.deleteFile(entry.name);
       }
-      w3n.log('info', `Removed a leftover of an old version from the synced storage: ${entry.name}`);
+      log.info(`Removed a leftover of an old version from the synced storage: ${entry.name}`);
     }
   }
 

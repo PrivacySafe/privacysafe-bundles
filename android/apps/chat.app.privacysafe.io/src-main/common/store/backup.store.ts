@@ -252,7 +252,7 @@ export const useBackupStore = defineStore('backup', () => {
     try {
       await chatService.cancelBackupPlan();
     } catch (err) {
-      await w3n.log('info', 'Could not cancel the backup being created', err);
+      log.info('Could not cancel the backup being created', err);
     } finally {
       reportCancellation(t, $createNotice);
     }
@@ -260,12 +260,12 @@ export const useBackupStore = defineStore('backup', () => {
 
   function handleBackupError(err: unknown, t: Translate, $createNotice: CreateNotice): boolean {
     if (isBackupCancelledError(err)) {
-      w3n.log('info', 'Creation of a backup was cancelled');
+      log.info('Creation of a backup was cancelled');
       reportCancellation(t, $createNotice);
       return false;
     }
 
-    w3n.log('error', 'Creation of a backup failed', err);
+    log.error('Creation of a backup failed', err);
 
     onBackupProgress({ stage: 'error', totalFiles: 0, processedFiles: 0, percent: 0 });
     $createNotice({

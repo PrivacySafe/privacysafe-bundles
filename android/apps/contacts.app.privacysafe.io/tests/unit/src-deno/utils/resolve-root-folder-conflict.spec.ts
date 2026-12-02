@@ -420,7 +420,7 @@ describe('resolveRootFolderConflict', () => {
       await t.run();
 
       expect(w3n.w3n.log).toHaveBeenCalledWith(
-        'warning', 'Unexpected shape of root folder conflict', expect.any(Object),
+        'warning', expect.stringContaining('Unexpected shape of root folder conflict'), expect.any(Object),
       );
     });
 
@@ -430,7 +430,7 @@ describe('resolveRootFolderConflict', () => {
       await t.run();
 
       expect(w3n.w3n.log).not.toHaveBeenCalledWith(
-        'warning', 'Unexpected shape of root folder conflict', expect.anything(),
+        'warning', expect.stringContaining('Unexpected shape of root folder conflict'), expect.anything(),
       );
     });
 
@@ -440,7 +440,7 @@ describe('resolveRootFolderConflict', () => {
 
       await t.run();
 
-      expect(w3n.w3n.log).toHaveBeenCalledWith('warning', expect.stringContaining('no diff'));
+      expect(w3n.w3n.log).toHaveBeenCalledWith('warning', expect.stringContaining('no diff'), undefined);
       expect(t.sync.upload).not.toHaveBeenCalled();
       expect(t.collector.pathsOf('sync:end')).toContain('root');
     });

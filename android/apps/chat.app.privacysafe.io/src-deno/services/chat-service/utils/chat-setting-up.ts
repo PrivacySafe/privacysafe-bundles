@@ -24,6 +24,9 @@ import { excludeAddrFrom, chatIdOfChat } from './_chats-related-methods.ts';
 import { sendSystemMessage, makeSystemEventPhantom, queueSyncPhantom } from '../../mail-sending-service/index.ts';
 import { chatEntityId } from './sync-versions.ts';
 import { peerSettingsOf } from './peer-input-checks.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatSettingUp');
 
 export async function chatSettingUp({
   data,
@@ -143,7 +146,7 @@ export async function chatSettingUp({
     // and one like 'toString' made every new message expire at once.
     const settings = peerSettingsOf(chatSystemData.value?.settings);
     if (!settings) {
-      await w3n.log('warning', `Settings from ${sender} in chat ${chatId.chatId} are not valid; ignoring them`);
+      log.warn(`Settings from ${sender} in chat ${chatId.chatId} are not valid; ignoring them`);
       return;
     }
     const updatedChat = chat.isGroupChat

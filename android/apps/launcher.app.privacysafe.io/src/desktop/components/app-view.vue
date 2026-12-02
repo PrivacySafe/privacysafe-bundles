@@ -154,6 +154,7 @@
   .status {
     margin: var(--spacing-xs) 0;
   }
+
   .name {
     font-size: var(--font-16);
     font-weight: 500;

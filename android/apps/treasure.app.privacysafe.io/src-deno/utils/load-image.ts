@@ -18,6 +18,9 @@ import { IMAGES_FOLDER } from '../../shared/constants.ts';
 import { sleep } from '../../shared/processes/sleep.ts';
 import type { ImageLoadResult, TreasureEvent } from '../../shared/@types/common.types.ts';
 import type { ServerReachability } from '../srv.types.ts';
+import { makeLogger } from '../../shared/logger.ts';
+
+const log = makeLogger('ImageLoader');
 
 function isNotFound(err: unknown): boolean {
   return !!(err as web3n.files.FileException)?.notFound;
@@ -191,8 +194,7 @@ export function makeImageLoader({
     const isUnlisted = fileAfter.notListed && !!folder
       && (folder.state !== 'behind') && (folder.state !== 'conflicting');
     const isMissing = isServerUp && (isUnlisted || !!fetched?.settled);
-    w3n.log(
-      'warning',
+    log.warn(
       `Image ${imageId} could not be read; reported as ${isMissing ? 'missing' : 'pending'}. `
         + `Done: ${done}. File: ${fileAfter.status ? JSON.stringify(fileAfter.status) : (fileAfter.notListed ? 'not listed' : 'no status')}. `
         + `Folder: ${folder ? JSON.stringify(folder) : 'no status'}. Server: ${serverReachability}.`,

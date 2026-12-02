@@ -27,6 +27,9 @@ import {
 } from '../../shared-libs/constants/index.ts';
 import { wrapWithTimeout } from '../../shared-libs/processes/timeouts.ts';
 import { addHeartbeatDetail } from '../utils/component-heartbeat.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('DbWriter');
 
 /**
  * Batches writes of a database file.
@@ -99,10 +102,9 @@ export function makeDbWriter(sqlite: SQLiteOn3NStorage, label: string): DbWriter
       // flight marks the database dirty again and gets its own write.
       dirty = false;
       pending = 0;
-      const warnTimer = setTimeout(() => w3n.log(
-        'warning',
+      const warnTimer = setTimeout(() => log.warn(
         `Writing ${label} database file is taking over ${DB_WRITE_WARN_MS / 1000}s`,
-      ).catch(() => {}), DB_WRITE_WARN_MS);
+      ), DB_WRITE_WARN_MS);
       try {
         // Timed out rather than awaited outright: a write that never returns
         // holds this SingleProc forever, and behind it every flush() caller -
@@ -153,7 +155,7 @@ export function makeDbWriter(sqlite: SQLiteOn3NStorage, label: string): DbWriter
 
   function flushInBackground(): void {
     flush().catch(err => {
-      w3n.log('error', `Failed to write ${label} database file`, err).catch(() => {});
+      log.error(`Failed to write ${label} database file`, err);
     });
   }
 

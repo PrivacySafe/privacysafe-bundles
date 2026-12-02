@@ -261,7 +261,7 @@ export function chatBackupSrv({
     const checkedMsgs = msgs.filter(isBackedUpMsgShape);
     const dropped = (chats.length - checkedChats.length) + (msgs.length - checkedMsgs.length);
     if (dropped > 0) {
-      w3n.log('warning', `Backup archive: ${dropped} record(s) of an unexpected shape left out`).catch(() => {});
+      log.warn(`Backup archive: ${dropped} record(s) of an unexpected shape left out`);
     }
     return { chats: checkedChats, msgs: checkedMsgs, tombstones };
   }
@@ -282,7 +282,7 @@ export function chatBackupSrv({
       const listing = await w3n.mail!.inbox.listMsgs(INBOX_SCAN_FLOOR_MS);
       return { ids: new Set(listing.map(item => item.msgId)), available: true };
     } catch (err) {
-      await w3n.log('error', `Restore could not list the shared inbox; reachability of received files is a guess`, err);
+      log.error(`Restore could not list the shared inbox; reachability of received files is a guess`, err);
       return { ids: new Set(), available: false };
     }
   }

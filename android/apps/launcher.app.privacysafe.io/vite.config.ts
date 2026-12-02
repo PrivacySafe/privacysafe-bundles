@@ -46,12 +46,11 @@ export const makeConfig = ({ mode }: ConfigEnv): UserConfig => {
     define: {
       'process.env.NODE_ENV': JSON.stringify(mode),
       __VUE_I18N_LEGACY_API__: false,
-      __VUE_I18N_PROD_DEVTOOLS__: true,
+      __INTLIFY_PROD_DEVTOOLS__: false,
     },
 
     resolve: {
       alias: {
-        vue: 'vue/dist/vue.esm-bundler.js',
         '@': _resolve('./src'),
         '@sys-map': _resolve('./src-system-map'),
       },

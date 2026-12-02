@@ -17,6 +17,9 @@
 import { makeServiceCaller } from '@shared/ipc/ipc-service-caller';
 import type { ContactsDenoSrvInternal } from '@deno/types';
 import { connectToContactsService } from './connect-with-retries';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Services');
 
 export let appContactsSrvProxy: ContactsDenoSrvInternal;
 
@@ -73,18 +76,18 @@ export async function initializeServices({ quiet }: { quiet?: boolean } = {}) {
       ['watchContactBlacklistChanging'],
     ) as ContactsDenoSrvInternal;
 
-    console.info('<- SERVICES ARE INITIALIZED ->');
+    log.info('Contacts service is connected');
   } catch (e) {
     servicesInitError = e;
     // Deliberately swallowed, and that is load-bearing: main.ts mounts the app
     // in the .then() of this call, so a rethrow would leave no window at all -
     // and no way to tell the user why. The window's own mounting handler asks
     // what went wrong and reports it; see reportWhyServiceIsUnavailable in
-    // useAppView. Kept at `info` for that reason, and routed through w3n.log
+    // useAppView. Kept at `info` for that reason, and routed through the logger
     // rather than the console, which never reaches the platform's log files.
     if (!quiet) {
-      await w3n.log(
-        'info', 'Contacts service is not available at start-up; the window reports the reason', e,
+      log.info(
+        'Contacts service is not available at start-up; the window reports the reason', e,
       );
     }
   }

@@ -774,6 +774,7 @@ export function useWebRtcCallbacks(params: UseWebRtcCallbacksParams) {
     }
     console.log(`[useInCalls] ${peerAddr} answered the call; waiting for its offer`);
     applyPeerStatus(peerAddr, 'connecting');
+    streams.noteSetupEvent(peerAddr, { kind: 'answered' });
     setTimeout(() => {
       const current = streams.getParticipant(peerAddr);
       if (current && !current.stream && (current.connectionStatus === 'connecting')) {

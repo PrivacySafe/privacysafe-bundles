@@ -51,13 +51,19 @@ import {
   removeMsgDataNotInDB,
   statusForSyncedOutgoingMsg,
 } from './_msgs-related-methods.ts';
-import { requestMsgRecordResync, respondToMsgRecordResync, type ResyncCtx } from './msg-resync.ts';
+import {
+  isStaleResyncAsk,
+  requestMsgRecordResync,
+  respondToMsgRecordResync,
+  type ResyncCtx,
+} from './msg-resync.ts';
 import { noteChatsResyncAnswer, requestChatsResync, respondToChatsResync } from './chat-resync.ts';
 import { applyRestoreSnapshot } from './restore-snapshot.ts';
 import {
   applyIfNewer,
   chatEntityId,
   isDeletedLaterThan,
+  isNewerToken,
   isRecordDeletedLater,
   msgEntityId,
   recordDeletion,
@@ -65,6 +71,9 @@ import {
 } from './sync-versions.ts';
 import { clearPinnedMessage, clearPinnedMessageIfDeleted } from './chat-pinning.ts';
 import { isValidPinnedAt, writeChatPinnedAt } from './chat-list-pinning.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('IncomingSync');
 
 /**
  * Processes incoming synchronization messages (ghost messages) from other devices
@@ -176,7 +185,13 @@ async function dispatchSync({
     return;
   }
 
-  await w3n.log('warning', `Unknown sync message type: ${(value as { chatMessageType: string }).chatMessageType}`);
+  log.warn(`Unknown sync message type: ${(value as { chatMessageType: string }).chatMessageType}`);
+}
+
+/** An age for a log line: hours, or days once it is more than two of them. */
+function describeAge(ts: number): string {
+  const hours = (Date.now() - ts) / (60 * 60 * 1000);
+  return hours > 48 ? `${Math.round(hours / 24)} d` : `${Math.round(hours)} h`;
 }
 
 function chatExists(db: DB, chatId: ChatIdObj): boolean {
@@ -257,12 +272,11 @@ async function bufferOrphanedSync(
 
   try {
     await db.addOrphanedMessage(orphanedEntry);
-    await w3n.log('info', `Buffered orphaned sync message for target ${targetMessageId || 'chat-creation'}`);
+    log.info(`Buffered orphaned sync message for target ${targetMessageId || 'chat-creation'}`);
   } catch (err) {
     // Buffering must not break processing of the whole inbox: on a failure the
     // causally advanced phantom is dropped, and the state stays as it was.
-    await w3n.log(
-      'error',
+    log.error(
       `Failed to buffer orphaned sync message for target ${targetMessageId || 'chat-creation'}; it is dropped.`,
       err,
     );
@@ -327,7 +341,7 @@ async function createChatFromInvitationSync(
       status: inviteData.status ?? 'on',
     });
     emit.chat.added(chat);
-    await w3n.log('info', `Created OTO chat ${chatId.chatId} from invitation sync`);
+    log.info(`Created OTO chat ${chatId.chatId} from invitation sync`);
   } else if (inviteData.type === 'group-chat-invite') {
     const chat = await db.addGroupChat({
       chatId: inviteData.groupChatId,
@@ -340,7 +354,7 @@ async function createChatFromInvitationSync(
       status: inviteData.status ?? 'on',
     });
     emit.chat.added(chat);
-    await w3n.log('info', `Created group chat ${inviteData.groupChatId} from invitation sync`);
+    log.info(`Created group chat ${inviteData.groupChatId} from invitation sync`);
   }
 }
 
@@ -396,8 +410,7 @@ async function acceptChatProvenByOwnMsg(
   );
 
   if (applied) {
-    await w3n.log(
-      'info',
+    log.info(
       `Chat ${chatId.chatId} was 'invited', but own message ${chatMessageId} came from device `
         + `${token.deviceId}; taking it as accepted there and switching the chat on`,
     );
@@ -463,7 +476,7 @@ async function handleRegularSync({
     // 'update:msg-record'. So it may never pull a terminal status back to
     // 'syncing_self', on top of the ordering the token already provides.
     if (isTerminalStatus(existingMsg.status) || syncedStatus === existingMsg.status) {
-      await w3n.log('info', `Received sync for existing regular message ${chatMessageId}`);
+      log.info(`Received sync for existing regular message ${chatMessageId}`);
       return;
     }
 
@@ -478,7 +491,7 @@ async function handleRegularSync({
   }
 
   if (isRecordDeletedLater(db, chatId, chatMessageId, token)) {
-    await w3n.log('info', `Skipping regular message ${chatMessageId} deleted after this phantom was made`);
+    log.info(`Skipping regular message ${chatMessageId} deleted after this phantom was made`);
     return;
   }
 
@@ -846,6 +859,13 @@ async function handleSystemSync({
       // phantom to be repeated. Answer only when the record is here; a missing
       // chat or record means some other device has to answer (or none can).
       const { value } = chatSystemData as ResyncMsgRecordSysMsgData;
+      if (isStaleResyncAsk(syncMsg.timestamp, Date.now())) {
+        log.info(
+          `Not answering resync ask for message record ${value.chatMessageId} of device ${sourceDeviceId}: `
+            + `made ${describeAge(syncMsg.timestamp)} ago; a live device asks again on its next start`,
+        );
+        break;
+      }
       if (resync && chatExists(db, chatId)) {
         await respondToMsgRecordResync(resync, chatId, value.chatMessageId);
       }
@@ -897,7 +917,7 @@ async function handleSystemSync({
         });
       }
 
-      await w3n.log('info', `Processed sync for member-left event, sender: ${sender}`);
+      log.info(`Processed sync for member-left event, sender: ${sender}`);
       break;
     }
 
@@ -905,6 +925,21 @@ async function handleSystemSync({
       const { chatDeleted } = chatSystemData as MemberRemovalSysMsgData;
 
       if (chatDeleted) {
+        // A deletion is final only against what came before it. Replays of old
+        // deletions reach a device again and again - duplicates in the inbox
+        // listing, force-refresh, re-processed orphans - and applied blindly,
+        // each one deleted a chat that a later invitation had re-created, the
+        // invitation re-created it again, and so on in a loop (tester-20 on
+        // 2026-12-01: ~25 deletions and 7 re-creations within 9 minutes).
+        if (isDeletedLaterThan(db, 'chat', chatKey, token)) {
+          log.info(`Skipping member-removed sync for chat ${chatId.chatId}: already deleted by this or a later change`);
+          break;
+        }
+        const liveStatus = db.getSyncVersion('chat', chatKey, 'status');
+        if (chatExists(db, chatId) && liveStatus && !isNewerToken(token, liveStatus)) {
+          log.info(`Skipping member-removed sync for chat ${chatId.chatId}: the chat was re-created or changed after it`);
+          break;
+        }
         // Tombstoned, so that a phantom of a change predating the deletion
         // (a rename, say) cannot bring the chat back.
         await recordDeletion(db, 'chat', chatKey, token);
@@ -913,7 +948,7 @@ async function handleSystemSync({
           await removeMsgDataNotInDB(msgsDataToRm, filesStore);
         }
         emit.chat.removed(chatId);
-        await w3n.log('info', `Deleted chat ${chatId.chatId} due to member-removed sync (chatDeleted: true)`);
+        log.info(`Deleted chat ${chatId.chatId} due to member-removed sync (chatDeleted: true)`);
       } else {
         const chat = db.findChat(chatId);
         if (chat) {
@@ -941,7 +976,7 @@ async function handleSystemSync({
             }
           });
         } else {
-          await w3n.log('info', `Received member-removed sync but chat not found: ${chatId.chatId}`);
+          log.info(`Received member-removed sync but chat not found: ${chatId.chatId}`);
         }
       }
       break;
@@ -962,12 +997,12 @@ async function handleSystemSync({
       if (chatMessageId) {
         const existingMsg = await db.getMessage({ chatId, chatMessageId });
         if (existingMsg) {
-          await w3n.log('info', `Received sync for existing call event ${chatMessageId}`);
+          log.info(`Received sync for existing call event ${chatMessageId}`);
           break;
         }
 
         if (isRecordDeletedLater(db, chatId, chatMessageId, token)) {
-          await w3n.log('info', `Skipping call event ${chatMessageId} deleted after this phantom was made`);
+          log.info(`Skipping call event ${chatMessageId} deleted after this phantom was made`);
           break;
         }
 
@@ -988,6 +1023,13 @@ async function handleSystemSync({
 
     case 'resync:chats': {
       const { value } = chatSystemData as ResyncChatsSysMsgData;
+      if (isStaleResyncAsk(syncMsg.timestamp, Date.now())) {
+        log.info(
+          `Not answering chats resync ${value.requestId} of device ${sourceDeviceId}: `
+            + `made ${describeAge(syncMsg.timestamp)} ago; a live device asks again on its next start`,
+        );
+        break;
+      }
       if (resync) {
         await respondToChatsResync(resync, value, sourceDeviceId);
       }
@@ -1034,8 +1076,7 @@ async function handleSystemSync({
             processOrphanedForChatCreation(db, emit, filesStore, chatId2, ownAddr, resync),
         },
       );
-      await w3n.log(
-        'info',
+      log.info(
         `Applied ${value.applyNewerAspects ? 'chats resync' : 'restore'} snapshot ${value.restoreId} `
           + `part ${value.part}/${value.of} (${value.mode}): `
           + `chats +${applied.chatsCreated}/~${applied.chatsUpdated}, `
@@ -1050,7 +1091,7 @@ async function handleSystemSync({
     }
 
     default: {
-      await w3n.log('warning', `Unhandled system sync event: ${event}`);
+      log.warn(`Unhandled system sync event: ${event}`);
     }
   }
 }
@@ -1089,13 +1130,19 @@ async function handleInvitationSync({
   const token: SyncToken = { ts: syncMsg.timestamp || Date.now(), deviceId: sourceDeviceId };
 
   if (isDeletedLaterThan(db, 'chat', chatEntityId(chatId), token)) {
-    await w3n.log('info', `Skipping invitation sync for chat deleted after this phantom was made`);
+    log.info(`Skipping invitation sync for chat deleted after this phantom was made`);
     return;
   }
 
   if (!chatExists(db, chatId)) {
     if (inviteData.type === 'group-chat-invite' || inviteData.type === 'oto-chat-invite') {
       await createChatFromInvitationSync(db, emit, chatId, inviteData);
+      // The creation is versioned on the chat's status, which the invitation
+      // sets: a deletion older than this re-creation must lose to it
+      // (see 'member-removed' in handleSystemSync).
+      if (isNewerToken(token, db.getSyncVersion('chat', chatEntityId(chatId), 'status'))) {
+        await db.setSyncVersion('chat', chatEntityId(chatId), 'status', token);
+      }
       await processOrphanedForChatCreation(db, emit, filesStore, chatId, ownAddr, resync);
     } else {
       // Waiting on the chat's existence, not on a specific message; see the matching
@@ -1108,12 +1155,12 @@ async function handleInvitationSync({
   const existingMsg = await db.getMessage({ chatId, chatMessageId });
 
   if (existingMsg) {
-    await w3n.log('info', `Received sync for existing invitation ${chatMessageId}`);
+    log.info(`Received sync for existing invitation ${chatMessageId}`);
     return;
   }
 
   if (isRecordDeletedLater(db, chatId, chatMessageId, token)) {
-    await w3n.log('info', `Skipping invitation ${chatMessageId} deleted after this phantom was made`);
+    log.info(`Skipping invitation ${chatMessageId} deleted after this phantom was made`);
     return;
   }
 
@@ -1150,7 +1197,7 @@ export async function processOrphanedForTarget(
     return;
   }
 
-  await w3n.log('info', `Processing ${orphaned.length} orphaned sync message(s) for target ${targetMessageId}`);
+  log.info(`Processing ${orphaned.length} orphaned sync message(s) for target ${targetMessageId}`);
 
   for (const entry of orphaned) {
     await db.deleteOrphanedMessage(entry.id);
@@ -1183,8 +1230,7 @@ export async function processOrphanedForChatCreation(
     return;
   }
 
-  await w3n.log(
-    'info',
+  log.info(
     `Processing ${orphaned.length} orphaned sync message(s) buffered before chat ${chatId.chatId} existed`,
   );
 

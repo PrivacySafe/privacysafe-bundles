@@ -16,6 +16,9 @@
 */
 import { makeServiceCaller } from '@shared/ipc/ipc-service-caller';
 import type { TreasureDenoSrvInternal } from '../../../src-deno/srv.types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Services');
 
 export let appTreasureDenoSrv: TreasureDenoSrvInternal;
 
@@ -43,8 +46,8 @@ export async function initializeServices() {
       'restoreBackupArchive',
       'initial',
     ]) as TreasureDenoSrvInternal;
-    console.log('🔷 TREASURE DENO SERVICE IS INITIALIZED');
+    log.info('Treasure service is connected');
   } catch (err) {
-    console.error('🔥 ERROR WHILE SERVICES INITIALISE. ', err);
+    log.error('Treasure service is not available at start-up', err);
   }
 }

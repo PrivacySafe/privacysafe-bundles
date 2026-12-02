@@ -18,6 +18,9 @@ import { IMAGES_FOLDER } from '../constants.ts';
 import type { ContactEvent } from '../../src/types/index.ts';
 import { syncUpload } from '../utils/sync-upload.ts';
 import { isUploadInFlight } from '../utils/upload-state.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('ImageSweep');
 
 export async function removeUnnecessaryImageFiles({ fs, getIdsOfAllFilesInUse, emitStorageEvent }: {
   fs: web3n.files.WritableFS;
@@ -57,11 +60,13 @@ export async function removeUnnecessaryImageFiles({ fs, getIdsOfAllFilesInUse, e
     }
   }
 
-  console.log('🔵 REMOVE UNNECESSARY IMAGE FILES => ', JSON.stringify(unnecessaryImageFiles));
+  if (unnecessaryImageFiles.length > 0) {
+    log.info(`Unused image files to remove: ${JSON.stringify(unnecessaryImageFiles)}`);
+  } else {
+    log.debug('No unused image files to remove');
+  }
   if (deferred.length > 0) {
-    console.log(
-      '🔵 DEFERRED, UPLOAD IN FLIGHT => ', JSON.stringify(deferred),
-    );
+    log.info(`Unused image files left to the next sweep, upload in flight: ${JSON.stringify(deferred)}`);
   }
   if (unnecessaryImageFiles.length > 0) {
     const promises = [] as Promise<void>[];

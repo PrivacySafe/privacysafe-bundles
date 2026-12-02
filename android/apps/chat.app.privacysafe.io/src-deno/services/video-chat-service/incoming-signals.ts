@@ -159,7 +159,7 @@ export function makeIncomingSignals(
     // Deferred and not awaited: another device of ours may be in this very call
     // and still need this 'disconnect' (the inbox is shared).
     removeMessageFromInbox(msgId, undefined, MSG_REMOVAL_DELAY_MILLIS).catch(err => {
-      w3n.log('error', `Failed to remove handled 'disconnect' from inbox`, err);
+      log.error(`Failed to remove handled 'disconnect' from inbox`, err);
     });
   }
 
@@ -175,13 +175,13 @@ export function makeIncomingSignals(
           msgId,
           `Incoming WebRTC chat message ${msgId} from own device failed body check. Removing it from inbox.`,
           HANDLED_ELSEWHERE_RETENTION_MILLIS,
-        ).catch(err => w3n.log('error', `Failed to remove own malformed WebRTC message`, err));
+        ).catch(err => log.error(`Failed to remove own malformed WebRTC message`, err));
         return;
       }
       removeMessageFromInbox(
         msgId,
         `Incoming WebRTC chat message ${msgId} failed body check. Removing it from inbox.`,
-      ).catch(err => w3n.log('error', `Failed to remove malformed WebRTC message`, err));
+      ).catch(err => log.error(`Failed to remove malformed WebRTC message`, err));
       return;
     }
 
@@ -189,7 +189,7 @@ export function makeIncomingSignals(
       removeMessageFromInbox(
         msgId,
         `Incoming WebRTC message ${msgId} is from blacklisted sender ${sender}. Removing it from inbox.`,
-      ).catch(err => w3n.log('error', `Failed to remove blacklisted WebRTC message ${msgId}`, err));
+      ).catch(err => log.error(`Failed to remove blacklisted WebRTC message ${msgId}`, err));
       return;
     }
 
@@ -234,13 +234,13 @@ export function makeIncomingSignals(
           msgId,
           `Incoming WebRTC chat message ${msgId} from own device names no known chat. Removing it from inbox.`,
           HANDLED_ELSEWHERE_RETENTION_MILLIS,
-        ).catch(err => w3n.log('error', `Failed to remove own unresolvable WebRTC message`, err));
+        ).catch(err => log.error(`Failed to remove own unresolvable WebRTC message`, err));
         return;
       }
       removeMessageFromInbox(
         msgId,
         `Incoming WebRTC chat message ${msgId}, type has no known chat. Removing it from inbox.`,
-      ).catch(err => w3n.log('error', `Failed to remove chatless WebRTC message`, err));
+      ).catch(err => log.error(`Failed to remove chatless WebRTC message`, err));
       return;
     }
 
@@ -248,7 +248,7 @@ export function makeIncomingSignals(
       removeMessageFromInbox(
         msgId,
         `Sender ${sender} is not a member of group chat ${chat.chatId}. Removing it from inbox.`,
-      ).catch(err => w3n.log('error', `Failed to remove non-member WebRTC message`, err));
+      ).catch(err => log.error(`Failed to remove non-member WebRTC message`, err));
       return;
     }
 
@@ -259,7 +259,7 @@ export function makeIncomingSignals(
       removeMessageFromInbox(
         msgId,
         `Incoming WebRTC chat message ${msgId} from ${sender} is for chat ${chatId.chatId} not accepted here. Removing it from inbox.`,
-      ).catch(err => w3n.log('error', `Failed to remove WebRTC message of a not accepted chat`, err));
+      ).catch(err => log.error(`Failed to remove WebRTC message of a not accepted chat`, err));
       return;
     }
 
@@ -372,7 +372,7 @@ export function makeIncomingSignals(
             + `in chat ${chatId.chatId}: no call to apply it to`,
           );
           removeMessageFromInbox(msgId).catch(err => {
-            w3n.log('error', `Failed to remove orphan teardown signal from inbox`, err);
+            log.error(`Failed to remove orphan teardown signal from inbox`, err);
           });
           return;
         }
@@ -424,13 +424,13 @@ export function makeIncomingSignals(
         pending.push({ sender, webrtcMsg, msgId, bufferedAt: now });
       }
     } catch (err) {
-      await w3n.log('error', `Error is thrown while handling WebRTC chat message`, err);
+      log.error(`Error is thrown while handling WebRTC chat message`, err);
       // MUST NOT be awaited: the delayed removal sleeps MSG_REMOVAL_DELAY_MILLIS
       // first, and this handler runs inside the single WebRTC message queue —
       // awaiting here used to stall every queued signal of every peer for 10s
       // whenever one message failed to process.
       removeMessageFromInbox(msgId, undefined, MSG_REMOVAL_DELAY_MILLIS).catch(rmErr => {
-        w3n.log('error', `Failed to remove failed WebRTC message from inbox`, rmErr);
+        log.error(`Failed to remove failed WebRTC message from inbox`, rmErr);
       });
     }
   }
@@ -494,7 +494,7 @@ export function makeIncomingSignals(
             return !!liveCall?.isInvitePending?.(requester);
           },
         }).catch(err => {
-          w3n.log('error', `Failed to re-send 'start' to ${requester} on requestStart`, err);
+          log.error(`Failed to re-send 'start' to ${requester} on requestStart`, err);
         });
       } else {
         logDroppedSignal(verdict, 'request-start', requester, chatId);
@@ -506,7 +506,7 @@ export function makeIncomingSignals(
       // is to say drop it - before the device that could actually re-send
       // the invitation ever sees it.
       removeMessageFromInbox(msgId, undefined, HEARTBEAT_RETENTION_MILLIS).catch(err => {
-        w3n.log('error', `Failed to remove 'request-start' from inbox`, err);
+        log.error(`Failed to remove 'request-start' from inbox`, err);
       });
       return;
     }
@@ -587,7 +587,7 @@ export function makeIncomingSignals(
     // button has no other source. Fire-and-forget, as everywhere on this
     // queue (see the note in forwardSignalToCall).
     removeMessageFromInbox(msgId, undefined, HEARTBEAT_RETENTION_MILLIS).catch(err => {
-      w3n.log('error', `Failed to remove heartbeat from inbox`, err);
+      log.error(`Failed to remove heartbeat from inbox`, err);
     });
     return;
   }
@@ -603,7 +603,7 @@ export function makeIncomingSignals(
       // from a call that is still going.
       logDroppedSignal('drop-foreign-session', `'disconnect'`, sender, chatId);
       removeMessageFromInbox(msgId).catch(err => {
-        w3n.log('error', `Failed to remove stale 'disconnect' from inbox`, err);
+        log.error(`Failed to remove stale 'disconnect' from inbox`, err);
       });
       return;
     }
@@ -646,7 +646,7 @@ export function makeIncomingSignals(
     // chats too: a 'disconnect' with no active call means the call was
     // already ended/never joined, so there is nothing to react to.
     removeMessageFromInbox(msgId).catch(err => {
-      w3n.log('error', `Failed to remove no-call 'disconnect' from inbox`, err);
+      log.error(`Failed to remove no-call 'disconnect' from inbox`, err);
     });
     return;
   }

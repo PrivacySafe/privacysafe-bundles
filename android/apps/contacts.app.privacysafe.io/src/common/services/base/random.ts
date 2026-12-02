@@ -16,6 +16,9 @@
 */
 
 import { bytesToUrlSafeBase64 } from './base64.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('Random');
 
 export function randomStr(numOfChars: number): string {
   if (numOfChars < 1) {
@@ -37,7 +40,7 @@ export function randomBytes(numOfBytes: number): Uint8Array {
     crypto.getRandomValues(bytes);
     return bytes;
   } else {
-    console.warn(`Using math to get random value, in when crypto is missing.`);
+    log.warn(`Using math to get random value, in when crypto is missing.`);
     const numOfRandU32s = Math.floor(numOfBytes/4) + ((numOfBytes%4 > 0) ? 1 : 0);
     const u32s = new Uint32Array(numOfRandU32s);
     for (let i=0; i<u32s.length; i+=1) {

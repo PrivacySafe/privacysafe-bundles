@@ -39,9 +39,32 @@ import type {
   TreasureRecord,
 } from '../shared/@types/common.types.ts';
 import type { ServerReachability, TreasureDenoSrv, TreasureDenoSrvInternal } from './srv.types.ts';
+import { initDebugLogging, makeLogger, setLogUserAddress } from '../shared/logger.ts';
+import { wrapWithTimeout } from '../shared/processes/timeouts.ts';
+
+const log = makeLogger('TreasureSrv');
+
+/** Bound on taking the user address for log lines; see treasureDenoSrv. */
+const USER_ADDRESS_TIMEOUT_MS = 2000;
 
 async function treasureDenoSrv(): Promise<TreasureDenoSrv> {
   setupGlobalReportingOfUnhandledErrors(true);
+
+  // The user address is taken before the first line, so that every line of
+  // this component carries it. It is a local call, bounded all the same: a
+  // start must not wait on diagnostics, and without the address lines simply
+  // go unprefixed.
+  try {
+    setLogUserAddress(await wrapWithTimeout(
+      w3n.mailerid!.getUserId(), USER_ADDRESS_TIMEOUT_MS, () => Error('No user address in time'),
+    ));
+  } catch {
+    // Lines go without the address; initDebugLogging tries once more below.
+  }
+  // Not awaited: diagnostics must not hold up the start. Lines logged before
+  // the launcher's configuration is read are logged as if diagnostics were off.
+  void initDebugLogging();
+  log.info('treasure deno component process started');
 
   const fs = await w3n.storage!.getAppSyncedFS();
   const fsLocal = await w3n.storage!.getAppLocalFS();
@@ -223,7 +246,7 @@ async function treasureDenoSrv(): Promise<TreasureDenoSrv> {
         // no default
       }
     },
-    error: err => w3n.log('error', 'Error watching the root folder. ', err),
+    error: err => log.error('Error watching the root folder. ', err),
   });
 
   async function rewriteGroups(data: TreasureGroup[], withoutSync?: boolean): Promise<boolean> {
@@ -246,7 +269,7 @@ async function treasureDenoSrv(): Promise<TreasureDenoSrv> {
         return [];
       }
 
-      w3n.log('error', 'Error getting treasure groups', err);
+      log.error('Error getting treasure groups', err);
     }
   }
 
@@ -432,7 +455,7 @@ async function treasureDenoSrv(): Promise<TreasureDenoSrv> {
     try {
       await checkSyncFsState({ fs, fileSrv, emitEvent: emitTreasureEvent });
     } catch (err) {
-      w3n.log('error', '🔥 Error while initial synchronization process. ', err);
+      log.error('🔥 Error while initial synchronization process. ', err);
     }
   }
 
@@ -496,7 +519,9 @@ treasureDenoSrv()
     srvWrapInternal.startIPC();
   })
   .catch(async err => {
-    await w3n.log('error', '🔥 Error in a startup of treasure deno service component. ', err);
-    await sleep(10);
+    log.error('🔥 Error in a startup of treasure deno service component. ', err);
+    // The logger is not awaited: this gives its line time to reach the platform
+    // before the component closes.
+    await sleep(100);
     w3n.closeSelf();
   });

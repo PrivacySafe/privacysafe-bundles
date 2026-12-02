@@ -32,6 +32,9 @@ import { storeToRefs } from 'pinia';
 import ImportContactsDialog, {
   type ImportContactsResult,
 } from '@main/common/components/dialogs/import-contacts-dialog.vue';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Commands');
 
 export function useCommandHandler() {
 
@@ -86,7 +89,7 @@ export function useCommandHandler() {
   async function openContact(cmdArg: { contactId?: unknown }) {
     const contactId = cmdArg?.contactId;
     if (!contactId || (typeof contactId !== 'string')) {
-      await w3n.log('error', 'Invalid contact id passed in open contact command');
+      log.error('Invalid contact id passed in open contact command');
       return;
     }
 
@@ -106,7 +109,7 @@ export function useCommandHandler() {
   async function importContacts(cmdArg: { importId?: unknown }) {
     const importId = cmdArg?.importId;
     if (!importId || (typeof importId !== 'string')) {
-      await w3n.log('error', 'Invalid import id passed in import contacts command');
+      log.error('Invalid import id passed in import contacts command');
       return;
     }
     if (isImportRunning || !dialog) {
@@ -158,14 +161,14 @@ export function useCommandHandler() {
         case 'import-contacts':
           // Not awaited: the app's start waits for the start command to be
           // processed, and must not wait for the user going through the import.
-          void importContacts(params[0]).catch(err => w3n.log('error', 'Error importing contacts', err));
+          void importContacts(params[0]).catch(err => log.error('Error importing contacts', err));
           return;
         default:
-          w3n.log('error', `🫤 Unknown/unimplemented command ${cmd}`);
+          log.error(`🫤 Unknown/unimplemented command ${cmd}`);
           break;
       }
     } catch (err) {
-      w3n.log('error', `Error occurred while handing command`, err);
+      log.error(`Error occurred while handing command`, err);
     }
   }
 
@@ -175,8 +178,8 @@ export function useCommandHandler() {
       next: cmdParams => {
         process(cmdParams);
       },
-      error: err => w3n.log('error', `Error in listening to commands for contacts app:`, err),
-      complete: () => console.info(`Listening to commands for contacts app is closed by platform side.`),
+      error: err => log.error(`Error in listening to commands for contacts app:`, err),
+      complete: () => log.info(`Listening to commands for contacts app is closed by platform side.`),
     });
 
     const startCmd = await w3n.shell!.getStartedCmd!();

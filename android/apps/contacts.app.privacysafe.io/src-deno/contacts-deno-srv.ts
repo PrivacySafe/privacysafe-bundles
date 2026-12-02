@@ -60,6 +60,13 @@ import type {
   TutorialState,
 } from '../src/types/index.ts';
 import type { ContactsDenoSrv, ContactsDenoSrvInternal, ContactsDenoSrvExternal } from './types.ts';
+import { initDebugLogging, makeLogger, setLogUserAddress } from '../shared-libs/logger.ts';
+import { wrapWithTimeout } from '../shared-libs/processes/timeouts.ts';
+
+const log = makeLogger('ContactsSrv');
+
+/** Bound on taking the user address for log lines; see contactsDenoSrv. */
+const USER_ADDRESS_TIMEOUT_MS = 2000;
 
 /** How many times the db file is opened again while its bytes are missing. */
 const DB_OPEN_ATTEMPTS = 3;
@@ -113,8 +120,7 @@ async function openSyncedRoot(): Promise<web3n.files.WritableFS> {
         throw err;
       }
 
-      await w3n.log(
-        'info',
+      log.info(
         `App synced storage is not reachable yet, awaiting a connection (attempt ${attempt})`,
         err,
       );
@@ -149,8 +155,7 @@ async function openContactsDb(fs: web3n.files.WritableFS): Promise<SQLiteOn3NSto
         throw err;
       }
 
-      await w3n.log(
-        'info',
+      log.info(
         `Content of ${CONTACTS_DB_FILE} is not on disk yet, awaiting a connection (attempt ${attempt})`,
       );
       // Not whenConnected(): that latch can stay unset for the life of the
@@ -177,6 +182,22 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
   let contactList: BlacklistBroadcaster | undefined;
 
   setupGlobalReportingOfUnhandledErrors(true);
+
+  // The user address is taken before the first line, so that every line of
+  // this component carries it. It is a local call, bounded all the same: a
+  // start must not wait on diagnostics, and without the address lines simply
+  // go unprefixed.
+  try {
+    setLogUserAddress(await wrapWithTimeout(
+      w3n.mailerid!.getUserId(), USER_ADDRESS_TIMEOUT_MS, () => Error('No user address in time'),
+    ));
+  } catch {
+    // Lines go without the address; initDebugLogging tries once more below.
+  }
+  // Not awaited: diagnostics must not hold up the start. Lines logged before
+  // the launcher's configuration is read are logged as if diagnostics were off.
+  void initDebugLogging();
+  log.info('contacts deno component process started');
 
   /** Kept off the server:reachability events; see getServerReachability. */
   let serverReachability: 'unknown' | 'up' | 'down' = 'unknown';
@@ -210,7 +231,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       try {
         blacklist.broadcastIfChanged();
       } catch (err) {
-        w3n.log('error', 'Could not recompute the contact block list', err);
+        log.error('Could not recompute the contact block list', err);
       }
     }
 
@@ -220,7 +241,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       try {
         contactList.broadcastIfChanged();
       } catch (err) {
-        w3n.log('error', 'Could not recompute the contact list for its watchers', err);
+        log.error('Could not recompute the contact list for its watchers', err);
       }
     }
   }
@@ -239,7 +260,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     try {
       obs.next?.(blacklist!.current());
     } catch (err) {
-      w3n.log('info', 'A block list subscriber failed on its first snapshot', err);
+      log.info('A block list subscriber failed on its first snapshot', err);
     }
     return () => updateContactBlacklist.delete(obs);
   }
@@ -257,7 +278,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     try {
       obs.next?.(contactList!.current());
     } catch (err) {
-      w3n.log('info', 'A contact list subscriber failed on its first snapshot', err);
+      log.info('A contact list subscriber failed on its first snapshot', err);
     }
     return () => updateContactList.delete(obs);
   }
@@ -307,7 +328,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     } catch (err) {
       // A broken file must not break the app: the defaults apply, and the next
       // save writes a good file over it.
-      await w3n.log('warning', `Could not read ${APP_SETTINGS_FILE}, the defaults apply`, err);
+      log.warn(`Could not read ${APP_SETTINGS_FILE}, the defaults apply`, err);
       return sanitizeAppSettings(undefined);
     }
   }
@@ -412,7 +433,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     try {
       await syncUpload({ fs, path: CONTACTS_DB_FILE, emitStorageEvent, immediately: true });
     } catch (err) {
-      w3n.log('warning', `Upload of ${CONTACTS_DB_FILE} after local save failed`, err);
+      log.warn(`Upload of ${CONTACTS_DB_FILE} after local save failed`, err);
     } finally {
       dbUploadRunning = false;
       if (dbUploadQueued) {
@@ -452,7 +473,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     listContacts: contactDbSrv.listAllContactsFrom,
     broadcast: updateContactBlacklist.next,
     onError: err => {
-      w3n.log('error', 'Could not read the contact block list', err);
+      log.error('Could not read the contact block list', err);
     },
   });
   blacklist.prime();
@@ -461,7 +482,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     listContacts: contactDbSrv.listAllContactsFrom,
     broadcast: updateContactList.next,
     onError: err => {
-      w3n.log('error', 'Could not read the contact list for its watchers', err);
+      log.error('Could not read the contact list for its watchers', err);
     },
   });
   contactList.prime();
@@ -476,7 +497,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       rootState = { verified: true, holdUploads: false, conflict: false };
     } catch (err) {
       // Uploads stay held: publishing now would overwrite the remote branch.
-      await w3n.log('error', 'Could not resolve the root folder conflict on startup', err);
+      log.error('Could not resolve the root folder conflict on startup', err);
     }
   }
 
@@ -536,7 +557,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
         }
       }
     },
-    error: err => w3n.log('error', 'Error watching the synced FS tree', err),
+    error: err => log.error('Error watching the synced FS tree', err),
   });
 
   /* images code block */
@@ -747,8 +768,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       throw new Error('[changeContactBlockingSettings] The value must be true or false.');
     }
     if (!id && !mail) {
-      await w3n.log(
-        'error',
+      log.error(
         '[changeContactBlockingSettings] You must specify either the contact ID or the mail address.',
       );
       throw new Error('You must specify either the contact ID or the mail address.');
@@ -786,7 +806,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     try {
       return await checkAddressExistenceForASMail(addr);
     } catch (err) {
-      w3n.log('info', `Could not check whether ${addr} can receive`, err);
+      log.info(`Could not check whether ${addr} can receive`, err);
       return undefined;
     }
   }
@@ -804,7 +824,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     // whose db has not been reconciled with the server yet, that is every
     // avatar just downloaded. See prepareSyncedRoot.
     if (!rootState.verified) {
-      await w3n.log('info', 'Sweep of unused image files is skipped: the root folder is not verified yet');
+      log.info('Sweep of unused image files is skipped: the root folder is not verified yet');
       return;
     }
 
@@ -813,7 +833,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     // window deletes every picture the restore just wrote, silently. The
     // restore lifts this flag before running the sync pass that sweeps.
     if (restoreInProgress) {
-      await w3n.log('info', 'Sweep of unused image files is skipped: a restore is running');
+      log.info('Sweep of unused image files is skipped: a restore is running');
       return;
     }
 
@@ -840,7 +860,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
     { skipImageSweep }: SyncPassOpts = {},
   ): Promise<void> {
     if (areUploadsHeld()) {
-      await w3n.log('info', 'Initial synchronization is postponed: the root folder is not verified yet');
+      log.info('Initial synchronization is postponed: the root folder is not verified yet');
       return;
     }
 
@@ -869,7 +889,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
         await removeUnnecessaryImageFiles();
       }
     } catch (err) {
-      w3n.log('error', '🔥 Error while initial synchronization process. ', err);
+      log.error('🔥 Error while initial synchronization process. ', err);
       emitStorageEvent({
         event: 'sync:clean',
         payload: { reason: 'Error while initial synchronization process.' },
@@ -918,7 +938,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       } catch (err) {
         // Logged and retried, never abandoned: giving up here would keep the
         // upload hold on for the rest of the session.
-        await w3n.log('error', 'Could not verify the root folder against the server', err);
+        log.error('Could not verify the root folder against the server', err);
       }
 
       if (rootState.verified) {
@@ -936,8 +956,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       failuresWhileOnline += 1;
       if (!isReportedStuck && failuresWhileOnline >= STUCK_AFTER_ONLINE_ATTEMPTS) {
         isReportedStuck = true;
-        await w3n.log(
-          'warning',
+        log.warn(
           `Root folder could not be verified in ${failuresWhileOnline} attempts made while online`,
         );
         emitStorageEvent({
@@ -1035,7 +1054,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
       await userNotifications.addNotification(reminderNotificationOpts(reminder, lang, icon));
     },
     onError: (message, err) => {
-      void w3n.log('error', message, err);
+      log.error(message, err);
     },
   });
   dateReminders.start();
@@ -1143,7 +1162,9 @@ contactsDenoSrv()
     srvWrap.startIPC();
   })
   .catch(async err => {
-    await w3n.log('error', '🔥 Error in a startup of contacts deno service component. ', err);
-    await sleep(10);
+    log.error('🔥 Error in a startup of contacts deno service component. ', err);
+    // The logger is not awaited: this gives its line time to reach the platform
+    // before the component closes.
+    await sleep(100);
     w3n.closeSelf();
   });

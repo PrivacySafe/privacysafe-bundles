@@ -17,6 +17,9 @@
 import type { ContactEvent } from '../../src/types/index.ts';
 import { syncAdopt } from './sync-adopt.ts';
 import { SERVER_REQUEST_TIMEOUT_MS, withTimeout } from './storage-connection.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('SyncedRoot');
 
 export interface RootReadiness {
   /**
@@ -102,10 +105,10 @@ export async function prepareSyncedRoot({
     if ((err as web3n.ConnectException).type === 'connect') {
       emitStorageEvent({ event: 'server:reachability', payload: { reachable: false } });
       if (!quiet) {
-        await w3n.log('info', 'Root folder is not verified against the server: offline');
+        log.info('Root folder is not verified against the server: offline');
       }
     } else {
-      await w3n.log('error', 'Could not read the sync status of the root folder', err);
+      log.error('Could not read the sync status of the root folder', err);
     }
     return { verified: false, holdUploads: true, conflict: false };
   }

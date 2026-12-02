@@ -288,7 +288,7 @@ describe('startConvergenceWatchdog', () => {
 
     expect(runSyncPass).toHaveBeenCalledTimes(3);
     expect(w3n.w3n.log).toHaveBeenCalledWith(
-      'error', 'A convergence watchdog tick failed', expect.any(Error),
+      'error', expect.stringContaining('A convergence watchdog tick failed'), expect.any(Error),
     );
   });
 

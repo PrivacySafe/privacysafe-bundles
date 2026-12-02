@@ -21,6 +21,9 @@
   import { useConnectivityStatus } from '@/common/composables/use-connectivity-status';
   import { useRecordStore } from '@/common/stores/record.store';
   import type { SyncType, TreasureRecord } from '@shared/@types';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('RecordSyncStatus');
 
   const props = defineProps<{
     record: TreasureRecord;
@@ -61,7 +64,7 @@
       syncStatus.value = await getRecordSyncStatus(recordId.value);
     } catch (err) {
       if ((err as web3n.ConnectException).type !== 'connect') {
-        console.error(`Error while the sync status getting for [${recordId.value}]. `, err);
+        log.error(`Error while the sync status getting for [${recordId.value}]. `, err);
       }
     } finally {
       gettingSyncStatusInProgress.value = false;

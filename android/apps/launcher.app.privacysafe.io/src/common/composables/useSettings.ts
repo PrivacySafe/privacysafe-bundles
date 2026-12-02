@@ -29,7 +29,11 @@ import { useAppsStore } from '@/common/store/apps.store';
 import { SettingsJSON } from '@/common/store/app/ui-settings';
 import { readImageFileIntoDataURL, selectOneImageFileWithDialog } from '../utils/image-files';
 import TurnAutologinOn from '../dialogs/turn-autologin-on.vue';
+import ConfirmWipeData from '../dialogs/confirm-wipe-data.vue';
 import { AvailableLanguage } from '@/common/types';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('Settings');
 
 export function useSettings() {
   const { t, locale } = useI18n();
@@ -52,7 +56,7 @@ export function useSettings() {
         content: t('settings.messages.save_success'),
       });
     } catch (e) {
-      console.error('Settings saving error: ', e);
+      log.error('Settings saving error', e);
       $createNotice({
         type: 'error',
         content: t('settings.messages.save_error'),
@@ -81,14 +85,48 @@ export function useSettings() {
     locale.value = val;
   }
 
-  function changeAllowShowingDevtool(val: boolean) {
-    updateSettings({
+  /** Saves a setting without a success notice, telling the user only when it fails. */
+  async function saveSettingQuietly(appConfig: Partial<SettingsJSON>) {
+    try {
+      await updateSettings(appConfig);
+    } catch (e) {
+      log.error('Settings saving error', e);
+      $createNotice({
+        type: 'error',
+        content: t('settings.messages.save_error'),
+      });
+    }
+  }
+
+  async function changeAllowShowingDevtool(val: boolean) {
+    await saveSettingQuietly({
       allowShowingDevtool: val,
     });
   }
 
-  function wipeDataFromDevice() {
-    w3n.system.platform?.wipeFromThisDevice();
+  async function wipeDataFromDevice() {
+    const platform = w3n.system.platform;
+    if (!platform) {
+      return;
+    }
+    const { event } = await dialog.$openDialog<boolean>(ConfirmWipeData, {
+      dialogProps: {
+        title: t('system.data_removal.confirm.title'),
+        width: 300,
+        confirmButtonText: t('system.data_removal.confirm.ok'),
+        cancelButtonText: t('system.data_removal.confirm.cancel'),
+        confirmButtonBackground: 'var(--error-fill-default)',
+      },
+    });
+    if (event !== 'confirm') {
+      return;
+    }
+    log.info('Wiping data from this device');
+    try {
+      await platform.wipeFromThisDevice();
+    } catch (err) {
+      log.error('Wiping data from this device failed', err);
+    }
   }
 
   async function addCustomLogo() {
@@ -97,15 +135,25 @@ export function useSettings() {
       t('dialog.select-logo-file.btn'),
       t,
     );
-    if (imgFile) {
-      updateSettings({
-        customLogo: await readImageFileIntoDataURL(imgFile),
-      });
+    if (!imgFile) {
+      return;
     }
+    let customLogo: string;
+    try {
+      customLogo = await readImageFileIntoDataURL(imgFile);
+    } catch (e) {
+      log.error(`Reading custom logo file ${imgFile.name} failed`, e);
+      $createNotice({
+        type: 'error',
+        content: t('settings.messages.save_error'),
+      });
+      return;
+    }
+    await saveSettingQuietly({ customLogo });
   }
 
-  function removeCustomLogo() {
-    updateSettings({
+  async function removeCustomLogo() {
+    await saveSettingQuietly({
       customLogo: undefined,
     });
   }
@@ -114,13 +162,22 @@ export function useSettings() {
   const autoLoginSetupOpened = ref(false);
 
   async function updateAutoLoginRef() {
-    autoLogin.value = await w3n.system.userLogin!.isAutoLoginSet();
-    autoLoginSetupOpened.value = false;
-    console.log(`autoLogin.value -> ${autoLogin.value}`);
+    const userLogin = w3n.system.userLogin;
+    if (!userLogin) {
+      return;
+    }
+    try {
+      autoLogin.value = await userLogin.isAutoLoginSet();
+      log.debug(`Auto-login is ${autoLogin.value ? 'on' : 'off'}`);
+    } catch (err) {
+      log.error('Reading auto-login state failed', err);
+    } finally {
+      autoLoginSetupOpened.value = false;
+    }
   }
 
   async function changeAutoLogin(enable: boolean) {
-    console.log(`changeAutoLogin -> ${enable}`);
+    log.info(`Turning auto-login ${enable ? 'on' : 'off'}`);
     if (enable) {
       autoLoginSetupOpened.value = true;
 
@@ -147,7 +204,7 @@ export function useSettings() {
         } catch (e) {
           $createNotice({
             type: 'error',
-            content: t('settings.autologin_password_wrong'),
+            content: t('settings.messages.autologin_password_wrong'),
           });
         } finally {
           updateAutoLoginRef();

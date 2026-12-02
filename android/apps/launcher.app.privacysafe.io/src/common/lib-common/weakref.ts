@@ -15,6 +15,9 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-function-type, @typescript-eslint/consistent-type-definitions */
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('WeakRef');
 export interface WeakReference<T> {
   addCallback(cb: Function): void;
   removeCallback(cb: Function): void;
@@ -51,6 +54,8 @@ class WeakRefInbuiltImpl<T> implements WeakReference<T> {
   constructor(o: T) {
     this.ref = new WeakRef(o);
     this.registry = new FinalizationRegistry(this.makeCleanupCallback());
+    // Without registering the object, the cleanup callbacks would never run.
+    this.registry.register(o);
     Object.freeze(this);
   }
 
@@ -60,7 +65,7 @@ class WeakRefInbuiltImpl<T> implements WeakReference<T> {
         try {
           cb();
         } catch (err) {
-          console.error(err);
+          log.error(`A weak reference cleanup callback threw`, err);
         }
       }
     };

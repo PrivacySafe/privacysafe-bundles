@@ -37,6 +37,9 @@ import ConfirmationDialog from '@/common/components/dialogs/confirmation-dialog.
 import BackupPassphraseDialog from '@/common/components/dialogs/backup-passphrase-dialog.vue';
 import BackupRestoringDialog from '@/common/components/dialogs/backup-restoring-dialog.vue';
 import type { BackupArchiveError, BackupValidationResult } from '@shared/@types';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('BackupRestore');
 
 /** Reason the archive cannot be used → what the user is told about it. */
 const errorTextKey: Record<BackupArchiveError, string> = {
@@ -117,7 +120,7 @@ export function useBackupRestore() {
    */
   async function askBackupPassphrase(): Promise<{ passphrase?: string } | undefined> {
     if (!isSubtleCryptoAvailable()) {
-      w3n.log('info', 'Backups cannot be encrypted in this runtime');
+      log.info('Backups cannot be encrypted in this runtime');
       return {};
     }
 
@@ -228,7 +231,7 @@ export function useBackupRestore() {
       onRestoreProgress(null);
       return true;
     } catch (err: unknown) {
-      w3n.log('error', 'Restore failed: ', err);
+      log.error('Restore failed: ', err);
       onRestoreProgress({
         stage: 'error',
         totalFiles: 0,
@@ -296,7 +299,7 @@ export function useBackupRestore() {
     try {
       opened = await openPickedArchive(fileBytes);
     } catch (err) {
-      w3n.log('error', 'Reading the backup archive failed: ', err);
+      log.error('Reading the backup archive failed: ', err);
       reportArchiveError('corrupted_archive');
       return false;
     }

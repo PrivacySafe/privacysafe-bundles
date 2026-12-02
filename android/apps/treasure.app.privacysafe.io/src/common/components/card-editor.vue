@@ -26,6 +26,9 @@
   import ImagePreview from '@/common/components/image-preview.vue';
   import ImageEditor from '@/common/components/image-editor.vue';
   import CustomScrollBar from '@/common/components/custom-scroll-bar.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('CardEditor');
 
   const ALLOWED_FILE_TYPES = ['png', 'jpg', 'jpeg'];
   const ALLOWED_QUANTITY = 10;
@@ -190,7 +193,7 @@
         },
       );
     } catch (err) {
-      w3n.log('error', 'Could not open the dialog to select files', err);
+      log.error('Could not open the dialog to select files', err);
       return;
     }
 
@@ -208,7 +211,7 @@
 
       onFilesSelect(selectedImgFiles.value);
     } catch (error) {
-      console.log(error);
+      log.error('Could not read the selected image files', error);
     }
   }
 </script>

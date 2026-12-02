@@ -25,6 +25,9 @@ import { chatIdOfChat, recipientsInChat } from './_chats-related-methods.ts';
 import { sendSystemMessage, makeDeleteMessagePhantom, queueSyncPhantom } from '../../mail-sending-service/index.ts';
 import { chatEntityId, msgEntityId } from './sync-versions.ts';
 import { clearPinnedMessage, clearPinnedMessageIfDeleted } from './chat-pinning.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('MsgDeletion');
 
 export async function msgDeletion({
   data,
@@ -93,7 +96,7 @@ export async function msgDeletion({
         deleted.push(attempted[i]);
       } else {
         failed.push(attempted[i]);
-        await w3n.log('error', `Failed to delete message ${attempted[i].chatMessageId}`, outcome.reason);
+        log.error(`Failed to delete message ${attempted[i].chatMessageId}`, outcome.reason);
       }
     }
 
@@ -342,7 +345,7 @@ export async function msgDeletion({
         return;
       }
       if (!mayPeerDelete(chat, msg, sender)) {
-        await w3n.log('warning', `Deletion of ${chatMessageId} by ${sender} is not allowed; ignoring it`);
+        log.warn(`Deletion of ${chatMessageId} by ${sender} is not allowed; ignoring it`);
         return;
       }
 
@@ -373,7 +376,7 @@ export async function msgDeletion({
         const msg = await data.getMessage({ chatId, chatMessageId });
 
         if (msg && !mayPeerDelete(chat, msg, sender)) {
-          await w3n.log('warning', `Deletion of ${chatMessageId} by ${sender} is not allowed; skipping it`);
+          log.warn(`Deletion of ${chatMessageId} by ${sender} is not allowed; skipping it`);
         } else if (msg) {
           attempted.push({ chatId, chatMessageId });
           removeMsgsPr.push(removeMsgBytes(data, filesStore, { chatId, chatMessageId }, msg));

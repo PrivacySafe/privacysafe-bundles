@@ -68,6 +68,7 @@ import {
 import { kindsAlreadyForwarded, pickSlot, streamInfoKey, type SlotState } from './relay-slots';
 import { REJOIN_NOTICE_TTL_MS, rejoinNoticeAction, rejoinNoticeExpiry } from './rejoin-notice';
 import { setupPeerConnection } from './shared-pc-setup';
+import { setupEventOfIceProgress, type SetupEvent } from '@video/common/utils/setup-progress';
 import { createStreamInfoBatcher, type StreamInfoBatcher } from './signaling-channel-core';
 import { toCanonicalAddress } from '@shared/address-utils';
 import { createDepartureGate } from '@shared/departure-gate';
@@ -283,6 +284,19 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     onParticipantReconnecting,
     getOwnScreenTracks,
   } = params;
+
+  /**
+   * Reports a step of a client link's setup to the UI (see
+   * HostChannelParams.onSetupEvent). Guarded: an indicator must never be able
+   * to break the negotiation it is watching.
+   */
+  function noteSetup(clientAddr: string, event: SetupEvent): void {
+    try {
+      params.onSetupEvent?.(clientAddr, event);
+    } catch (err) {
+      console.warn(`[Host] Setup-progress observer failed for ${clientAddr}:`, err);
+    }
+  }
 
   const participantCount = params.participantCount ?? 2;
   const videoQuality = getVideoQualityConfig(participantCount);
@@ -1189,6 +1203,9 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
       clientAddr, { ...answer, ...(answerTo ? { answerTo } : {}) },
     ).then(delivered => {
       console.log(`[Host] SDP Answer to ${clientAddr} not reported failed: ${delivered}`);
+      if (delivered) {
+        noteSetup(clientAddr, { kind: 'answer-sent' });
+      }
       if (armRetryWatcher) {
         getAnswerRetryWatcher(clientAddr).schedule(!delivered);
       }
@@ -2394,6 +2411,13 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
           signalingChannel.flushCandidatesFor?.(clientAddr);
         }
       },
+      onIceProgress: e => {
+        const event = (clients.get(clientAddr)?.peerConnection === pc)
+          ? setupEventOfIceProgress(e) : undefined;
+        if (event) {
+          noteSetup(clientAddr, event);
+        }
+      },
       onRequestRenegotiate: () => {
         // Also deliberately ungated: an ICE restart happens on a pc that has
         // dropped out of 'connected', and this offer is what brings it back.
@@ -2793,6 +2817,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     const { peerConnection } = conn;
 
     console.log(`[Host] Handling SDP Offer from client ${clientAddr}`);
+    noteSetup(clientAddr, { kind: 'offer-received' });
 
     // A client that never reaches 'connected' and stops offering must not
     // stay forever; every accepted offer restarts its deadline. No-op for a

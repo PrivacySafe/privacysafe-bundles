@@ -409,6 +409,18 @@ export interface VideoChatComponent {
   notifyOfUndeliveredSignal(peerAddr: string, stage: WebRTCMsg['stage']): Promise<void>;
 
   /**
+   * Tells this call window that a signal to `peerAddr` WAS delivered: the
+   * platform confirmed it reached the peer's mail server. Said only for sends
+   * that are actually confirmed (see CONFIRM_DELIVERY_ENABLED) - "the core took
+   * the message" is not a delivery, and must not be shown as one.
+   *
+   * For 'start' this is where the host's wait changes from "the invitation is
+   * on its way" to "the person has not picked up yet", which a window showing
+   * one unchanging "calling…" could not tell apart.
+   */
+  notifyOfDeliveredSignal(peerAddr: string, stage: WebRTCMsg['stage']): Promise<void>;
+
+  /**
    * Tells this call window - the HOST's - that `peerAddr` is re-joining the
    * call, as that peer announced ahead of its SDP offer.
    *

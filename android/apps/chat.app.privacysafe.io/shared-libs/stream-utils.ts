@@ -1,3 +1,7 @@
+import { makeLogger } from './logger.ts';
+
+const log = makeLogger('StreamUtils');
+
 type Observer<T> = web3n.Observer<T>;
 
 export function streamFrom<T>(
@@ -39,7 +43,7 @@ export function doWithEach<T>(fn: (v: T) => void): TransformStream<T, T> {
       try {
         fn(v);
       } catch (err) {
-        w3n.log('error', JSON.stringify(err), err);
+        log.error(JSON.stringify(err), err);
       }
       ctrl.enqueue(v);
     },
@@ -54,7 +58,7 @@ export function doAndAwaitWithEach<T>(
       try {
         await fn(v);
       } catch (err) {
-        w3n.log('error', JSON.stringify(err), err);
+        log.error(JSON.stringify(err), err);
       }
       ctrl.enqueue(v);
     },

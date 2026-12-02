@@ -39,19 +39,20 @@ export function makeAppSize() {
     };
   }
 
-  const resizeObserver = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const { contentRect, target } = entry;
-      const { className } = target;
-      const { width, height } = contentRect;
-      if (className === appElement.value!.className) {
+  const resizeObserver = new ResizeObserver(entries => {
+    for (const { contentRect, target } of entries) {
+      if (target === appElement.value) {
+        const { width, height } = contentRect;
         setAppWindowSize({ width, height });
         break;
       }
     }
   });
 
-  const appElemWatching = watch(appElement, (elem) => {
+  const appElemWatching = watch(appElement, (elem, prevElem) => {
+    if (prevElem) {
+      resizeObserver.unobserve(prevElem);
+    }
     if (elem) {
       const { width, height } = elem.getBoundingClientRect();
       setAppWindowSize({ width, height });
@@ -61,6 +62,7 @@ export function makeAppSize() {
 
   function stopWatching() {
     appElemWatching.stop();
+    resizeObserver.disconnect();
   }
 
   return {

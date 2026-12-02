@@ -24,6 +24,9 @@ import type {
 } from '../../../types/asmail-msgs.types.ts';
 import type { ChatDbEntry, ChatSrv } from '../../types/index.ts';
 import type { ChatSrvCtx } from './chat-srv-ctx.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('IncomingSystemMsgs');
 
 export type CallSysMsgHandler = Parameters<ChatSrv['onIncomingCallSysMsg']>[0];
 
@@ -64,7 +67,7 @@ export function makeIncomingSystemMsgs(ctx: ChatSrvCtx, callSysMsgHandlers: Read
     // the change was applied, the record failed on its NOT NULL column, and the
     // message stayed in the inbox to be applied again at every start.
     if (EVENTS_WITH_RECORD.has(sysData.event) && ((typeof chatMessageId !== 'string') || !chatMessageId)) {
-      await w3n.log('warning', `System message ${msg.msgId} (${sysData.event}) from ${msg.sender} has no message id; ignoring it`);
+      log.warn(`System message ${msg.msgId} (${sysData.event}) from ${msg.sender} has no message id; ignoring it`);
       await data.scheduleInboxMsgRemoval(msg.msgId);
       return;
     }
@@ -142,7 +145,7 @@ export function makeIncomingSystemMsgs(ctx: ChatSrvCtx, callSysMsgHandlers: Read
               deliveryTS: msg.deliveryTS,
             });
           } catch (err) {
-            await w3n.log('error', `Handler of an incoming call system message threw`, err);
+            log.error(`Handler of an incoming call system message threw`, err);
           }
         }
         break;
@@ -173,8 +176,7 @@ export function makeIncomingSystemMsgs(ctx: ChatSrvCtx, callSysMsgHandlers: Read
         break;
 
       default:
-        await w3n.log(
-          'info',
+        log.info(
           `No handler found to handle chat system event ${(sysData as ChatSystemMessageData).event}`,
         );
         break;

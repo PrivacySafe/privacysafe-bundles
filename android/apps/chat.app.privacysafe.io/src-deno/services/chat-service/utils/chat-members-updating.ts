@@ -35,6 +35,9 @@ import { makeMsgDbEntry, msgDbEntryForIncomingSysMsg } from './_msgs-related-met
 import { chatEntityId } from './sync-versions.ts';
 import { isAddressList, isMembersRecord } from './peer-input-checks.ts';
 import type { SyncAspect } from '../../../types/index.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatMembersUpdating');
 
 export async function chatMembersUpdating({
   data,
@@ -293,7 +296,7 @@ export async function chatMembersUpdating({
     // here used to throw at Object.keys() and leave the message in the inbox.
     if (!isMembersRecord(value?.membersAfterUpdate) || !isMembersRecord(value?.membersToDelete ?? {})
       || !isMembersRecord(value?.membersToAdd ?? {})) {
-      await w3n.log('warning', `Members update from ${sender} in ${chat.chatId} is malformed; ignoring it`);
+      log.warn(`Members update from ${sender} in ${chat.chatId} is malformed; ignoring it`);
       return;
     }
     value = {
@@ -344,7 +347,7 @@ export async function chatMembersUpdating({
     const adminsAfterUpdate = value?.adminsAfterUpdate;
     if (!isAddressList(adminsAfterUpdate) || (adminsAfterUpdate.length === 0)
       || !adminsAfterUpdate.every(a => includesAddress(Object.keys(chat.members), a))) {
-      await w3n.log('warning', `Admins update from ${sender} in ${chat.chatId} is malformed; ignoring it`);
+      log.warn(`Admins update from ${sender} in ${chat.chatId} is malformed; ignoring it`);
       return;
     }
 

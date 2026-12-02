@@ -25,21 +25,22 @@ import '@/common/assets/styles/main.css';
 import i18n from '@/common/data/i18';
 
 import App from '@/desktop/pages/app/app.vue';
+import { initLogging, makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('DesktopMain');
 
 function initialApp() {
+  initLogging();
   try {
     const pinia = createPinia();
     pinia.use(storeNotifications);
 
     const app = createApp(App);
-    app.config.compilerOptions.isCustomElement = tag => {
-      return tag.startsWith('ui3n-');
-    };
 
     app.use(pinia).use(i18n).use(vueBus).use(dialogs).use(notifications).use(theme, { theme: 'dark' });
     app.mount('#main');
   } catch (err) {
-    console.error('🔥 ERROR CREATE APP. ', err);
+    log.error('Creating the app failed', err);
   }
 }
 

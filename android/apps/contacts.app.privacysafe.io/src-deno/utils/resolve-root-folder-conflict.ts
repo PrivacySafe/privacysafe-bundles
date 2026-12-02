@@ -23,6 +23,9 @@ import {
   ensureUniqueContactIds, normalizeContactRow, resolveDbFileConflict,
 } from './db-file-conflict.ts';
 import type { ContactEvent } from '../../src/types/index.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('RootConflict');
 
 // Re-exported for existing importers; the implementation moved to the pure
 // db-file-conflict module, so that the backup service can reach it without
@@ -55,7 +58,7 @@ async function absorbRemoteDbFile(
   const remoteDbFile = await fs.v!.sync!.getRemoteFileItem('', CONTACTS_DB_FILE, remoteVersion);
   const bytes = await remoteDbFile.readBytes();
   if (!bytes) {
-    await w3n.log('warning', `Remote ${CONTACTS_DB_FILE} of the root's remote version is empty`);
+    log.warn(`Remote ${CONTACTS_DB_FILE} of the root's remote version is empty`);
     return;
   }
 
@@ -108,7 +111,7 @@ async function absorbRemoteImages(
     } catch (err) {
       // One unreadable avatar must not abandon the merge: the contact rows are
       // what matters, and a missing image file is handled by getImage.
-      await w3n.log('warning', `Could not copy the remote avatar file ${entry.name}`, err);
+      log.warn(`Could not copy the remote avatar file ${entry.name}`, err);
     }
   }
 }
@@ -150,7 +153,7 @@ export async function resolveRootFolderConflict({ fs, sqlite, contactDbSrv, emit
   try {
     const diff = await sync.diffCurrentAndRemoteFolderVersions('', remoteVersion);
     if (!diff) {
-      await w3n.log('warning', 'Root folder is conflicting, but no diff is reported');
+      log.warn('Root folder is conflicting, but no diff is reported');
       return;
     }
 
@@ -205,6 +208,6 @@ function reportUnexpectedDiffShape(diff: web3n.files.FolderDiff): void {
   || !!diff.rekeyed?.length;
 
   if (isUnexpected) {
-    w3n.log('warning', 'Unexpected shape of root folder conflict', diff);
+    log.warn('Unexpected shape of root folder conflict', diff);
   }
 }

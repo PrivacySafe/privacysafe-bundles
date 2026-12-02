@@ -51,6 +51,9 @@ import { makeSystemEventPhantom, queueSyncPhantom } from '../../mail-sending-ser
 import type { ResyncCtx } from './msg-resync.ts';
 import { announceSnapshot, readSnapshotFromDb } from './snapshot-announce.ts';
 import { chatEntityId } from './sync-versions.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatResync');
 
 /** Key of the ask for all chats in ResyncCtx.requestedChats. */
 const ALL_CHATS = '*';
@@ -148,8 +151,7 @@ export async function requestChatsResync(
       }),
       entity: { entityType: 'chat', entityId: `resync-chats/${requestId}`, aspect: 'snapshot' },
     });
-    await w3n.log(
-      'info',
+    log.info(
       wanted
         ? `Asked other devices for ${wanted.length} chat(s) this device does not have `
           + `(${wanted.map(chatIdToString).join(', ')}), request ${requestId}`
@@ -157,7 +159,7 @@ export async function requestChatsResync(
     );
     return requestId;
   } catch (err) {
-    await w3n.log('error', `Failed to ask other devices for chats, request ${requestId}`, err);
+    log.error(`Failed to ask other devices for chats, request ${requestId}`, err);
     return undefined;
   }
 }
@@ -193,8 +195,7 @@ export async function noteChatsResyncAnswer(
   }
   const requestId = snapshotId.substring(RESYNC_SNAPSHOT_PREFIX.length);
   if (await ctx.chatsResyncState?.noteInitialAnswered(requestId)) {
-    await w3n.log(
-      'info',
+    log.info(
       `Device ${answeringDeviceId} answered the ask for all chats (request ${requestId}); not asking any more`,
     );
   }
@@ -237,8 +238,7 @@ export async function respondToChatsResync(
   const deviceKey = chatIds ? undefined : allChatsAnswerKey(askingDeviceId);
   if (deviceKey && state?.wasAnswered(deviceKey)) {
     await state.noteAnswered(requestId);
-    await w3n.log(
-      'info',
+    log.info(
       `Chats resync ${requestId} of device ${askingDeviceId}: all chats were already sent to that device`,
     );
     return;
@@ -252,7 +252,7 @@ export async function respondToChatsResync(
       setTimeout(() => {
         ctx.deferredChatsAnswers.delete(requestId);
         respondToChatsResync(ctx, value, askingDeviceId).catch(err =>
-          w3n.log('error', `Deferred answer to chats resync ${requestId} failed`, err).catch(() => {}),
+          log.error(`Deferred answer to chats resync ${requestId} failed`, err),
         );
       }, BUSY_ANSWER_RETRY_MILLIS);
     }
@@ -288,14 +288,13 @@ export async function respondToChatsResync(
     if (deviceKey && (chats.length > 0)) {
       await state?.noteAnswered(deviceKey);
     }
-    await w3n.log(
-      'info',
+    log.info(
       (chats.length > 0)
         ? `Answered chats resync ${requestId} of device ${askingDeviceId}: ${chats.length} chat(s), `
           + `${liveMsgs.length} message(s) in ${chunks} chunk(s)`
         : `Chats resync ${requestId} of device ${askingDeviceId}: none of the chats asked for are here`,
     );
   } catch (err) {
-    await w3n.log('error', `Failed to answer chats resync ${requestId} of device ${askingDeviceId}`, err);
+    log.error(`Failed to answer chats resync ${requestId} of device ${askingDeviceId}`, err);
   }
 }

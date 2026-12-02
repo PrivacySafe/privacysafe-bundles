@@ -1,7 +1,7 @@
 {
   "name": "Treasure",
   "appDomain": "treasure.app.privacysafe.io",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "The app for storing passwords securely.",
   "icon": "logo.png",
   "publisher": "Ivy Cyber",
@@ -79,6 +79,14 @@
       "runtime": "deno",
       "capsRequested": {
         "logToPlatform": true,
+        "mailerid": true,
+        "shell": {
+          "fsResource": {
+            "otherApps": {
+              "launcher.app.privacysafe.io": "ui-settings"
+            }
+          }
+        },
         "storage": {
           "appFS": "default"
         },

@@ -29,6 +29,9 @@ import { makeZipSizeGuard } from './utils/zip-size-guard.ts';
 import { MAX_RESTORE_ENTRIES, restoreEntryProblem } from './utils/record-input-checks.ts';
 import type { TreasureEvent } from '../shared/@types/index.ts';
 import type { TreasureFileSrv } from './srv.types.ts';
+import { makeLogger } from '../shared/logger.ts';
+
+const log = makeLogger('BackupSrv');
 
 const COMPRESSION_LEVEL = 6;
 
@@ -431,7 +434,7 @@ export async function treasureBackupSrv({
         const problem = restoreEntryProblem(filePath, fileBytes);
         if (problem) {
           skippedPaths.add(filePath);
-          w3n.log('error', `Restore skips archive entry ${JSON.stringify(filePath)}: ${problem}`);
+          log.error(`Restore skips archive entry ${JSON.stringify(filePath)}: ${problem}`);
         } else {
           archiveEntries.push([filePath, fileBytes]);
         }
@@ -612,7 +615,7 @@ export async function treasureBackupSrv({
 
           emitEvent({ event: 'update:records' });
         } catch (err) {
-          w3n.log('error', 'Error syncing after restore: ', err);
+          log.error('Error syncing after restore: ', err);
         }
       }
 

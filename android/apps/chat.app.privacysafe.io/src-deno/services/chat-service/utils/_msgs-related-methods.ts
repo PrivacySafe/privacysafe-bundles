@@ -49,6 +49,9 @@ import { THUMBNAIL_CACHE_MAX_CHARS } from '../../../../shared-libs/constants/att
 import { inviteChatId, isString } from './_common.ts';
 import { findMemberKey } from './peer-input-checks.ts';
 import { removeMessageFromInbox, removeMsgFromDelivery } from '../../../utils/inbox-utils.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatMsgs');
 
 export { removeMessageFromInbox, removeMsgFromDelivery };
 
@@ -382,7 +385,7 @@ export async function getIncomingMessage(msgId: string): Promise<ChatIncomingMes
   try {
     return (await w3n.mail!.inbox.getMsg(msgId)) as ChatIncomingMessage;
   } catch (e) {
-    await w3n.log('error', `Error getting the message ${msgId}.`, e);
+    log.error(`Error getting the message ${msgId}.`, e);
   }
 }
 

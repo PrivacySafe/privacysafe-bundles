@@ -267,7 +267,7 @@
 </template>
 
 <style lang="scss" module>
-  @use '@/common/assets/styles/_mixins' as mixins;
+  @use '@/common/assets/styles/mixins' as mixins;
 
   .app {
     --main-toolbar-height: 72px;

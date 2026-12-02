@@ -364,6 +364,15 @@ sequenceDiagram
   `updated-members-invitation-data` ([chat-creation.ts:460-483](../src-deno/services/chat-service/utils/chat-creation.ts#L460-L483)),
   которое принимается только от администратора
   ([chat-creation.ts:538-541](../src-deno/services/chat-service/utils/chat-creation.ts#L538-L541)).
+- **Свой `hasAccepted` в группе ставит только собственное принятие** — `acceptChatInvitation()` вместе
+  со статусом `accepted` (и синхронизация принятия с другого своего устройства). Список принявших от
+  админа говорит только о других участниках: за пользователя он не принимает, а чат переводит в `on`
+  лишь при уже стоящем своём флаге. На этот флаг опираются `canReceiveRegularMessages()` и допуск
+  входящего звонка `isChatAcceptedHere()`. С 26.11 по 02.12.2026 принятие флаг не ставило, и звонки в
+  принятой группе отбрасывались как «чат не принят»; записи того периода при старте чинит
+  `repairOwnAcceptanceOfGroups()`
+  ([own-acceptance-repair.ts](../src-deno/services/chat-service/utils/own-acceptance-repair.ts)) —
+  только в статусе `accepted`, который пишет одно лишь собственное принятие.
 - Видимая запись «X принял приглашение» дедуплицируется по детерминированному id
   `accept-invitation:<msgId>` ([chat-creation.ts:125-168](../src-deno/services/chat-service/utils/chat-creation.ts#L125-L168)) —
   повторная доставка не создаёт вторую запись.

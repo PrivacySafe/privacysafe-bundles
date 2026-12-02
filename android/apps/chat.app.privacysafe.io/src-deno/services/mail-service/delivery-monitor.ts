@@ -151,11 +151,10 @@ export async function deliveryMonitor({
         }
       } catch (err) {
         log.error(`Unhandled error processing delivery progress for message ${data?.id}:`, err);
-        w3n.log('error', `Unhandled error processing delivery progress for message ${data?.id}`, err).catch(() => {});
       }
     },
     error: err => {
-      w3n.log('error', 'Error tracking the messages sending process. ', err);
+      log.error('Error tracking the messages sending process. ', err);
     },
   });
 

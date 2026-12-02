@@ -40,7 +40,6 @@ export type ConnectionStatus =
   | 'invited'
   | 'initializing'
   | 'connecting'
-  | 'exchanging-keys'
   | 'establishing'
   | 'connected'
   | 'reconnecting'

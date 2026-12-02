@@ -32,6 +32,9 @@
   import { useAppStore } from '@main/common/store/app.store';
   import { buildAddContactUrl } from '@main/common/utils/contact-presentation';
   import type { Person } from '@main/types';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ShareQrCode');
 
   const props = defineProps<{
     dialogProps?: Ui3nDialogComponentProps<boolean>;
@@ -129,7 +132,7 @@
         type: 'error',
         content: t('qrcode.copy-link-error'),
       });
-      console.error('Failed to copy', err);
+      log.error('Failed to copy', err);
     }
   }
 
@@ -231,7 +234,7 @@
         type: 'error',
         content: t('qrcode.download-qr-error'),
       });
-      console.error('Failed to download qr image: ', error);
+      log.error('Failed to download qr image: ', error);
     }
   }
 

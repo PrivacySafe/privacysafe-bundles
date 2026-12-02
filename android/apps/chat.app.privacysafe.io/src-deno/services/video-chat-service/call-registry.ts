@@ -223,7 +223,7 @@ export function makeCallRegistry(
               chatId, ownAddr, localDataStore.getAppDeviceId(), true, callSessionId,
               undefined, true,
             ).catch(err => {
-              w3n.log('error', `Failed to tell own devices that this call was left here`, err);
+              log.error(`Failed to tell own devices that this call was left here`, err);
             });
           } else {
             // The call is over. `endedBy: 'host'` is what makes a heartbeat of

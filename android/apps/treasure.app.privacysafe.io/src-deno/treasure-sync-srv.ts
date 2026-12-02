@@ -17,6 +17,9 @@
 import { checkSyncFsState } from './utils/check-sync-fs-state.ts';
 import type { TreasureFileSrv } from '@deno/srv.types.ts';
 import type { TreasureEvent } from '../shared/@types';
+import { makeLogger } from '../shared/logger.ts';
+
+const log = makeLogger('SyncSrv');
 
 async function isConnectionOnline() {
   return ((await w3n.connectivity?.isOnline()) || '').includes('online');
@@ -43,7 +46,7 @@ export async function treasureSyncSrv({
       isOnlinePrev = isOnline;
     },
     error: err => {
-      console.error('🔥 CONNECTIVITY WATCHING ERROR. ', err);
+      log.error('🔥 CONNECTIVITY WATCHING ERROR. ', err);
     },
   });
 }

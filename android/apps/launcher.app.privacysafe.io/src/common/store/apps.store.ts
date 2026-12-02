@@ -27,6 +27,9 @@ import { compare as compareSemVer } from 'semver';
 import { debouncedFnCall } from '@/common/utils/debounce';
 import { makeConfs } from './apps/system-info/confs';
 import { observerToGeneratorPipe } from '../utils/observer-utils';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('AppsStore');
 
 function canUpdateBundle(current: BundleVersions, latestAvailable: BundleVersions): boolean {
   const platDiff = compareSemVer(current.platform, latestAvailable.platform);
@@ -53,7 +56,7 @@ function canUpdateBundle(current: BundleVersions, latestAvailable: BundleVersion
 }
 
 function bundleNumFromVersion(v: string): number {
-  return parseInt(v.substring(v.lastIndexOf((v.includes('+') ? '+' : '.') + 1)));
+  return parseInt(v.substring(v.lastIndexOf(v.includes('+') ? '+' : '.') + 1));
 }
 
 export const useAppsStore = defineStore('apps', () => {
@@ -122,7 +125,7 @@ export const useAppsStore = defineStore('apps', () => {
     } else {
       autoUpdate.value = !autoUpdate.value;
     }
-    confs.setAutoUpdate(autoUpdate.value);
+    confs.setAutoUpdate(autoUpdate.value).catch(err => log.error('Saving auto-update setting failed', err));
   }
 
   async function initialize(): Promise<void> {
@@ -134,14 +137,14 @@ export const useAppsStore = defineStore('apps', () => {
         .then(async () => {
           autoUpdate.value = await confs.getAutoUpdate();
         })
-        .catch(err => w3n.log('error', `Initializing launcher confs threw an error`, err)),
+        .catch(err => log.error(`Initializing launcher confs threw an error`, err)),
 
       w3n
         .system!.platform!.getCurrentVersion()
         .then(v => {
           platform.value.version = v.bundle;
         })
-        .catch(err => w3n.log('error', `Initializing launcher info threw an error`, err)),
+        .catch(err => log.error(`Initializing launcher info threw an error`, err)),
     ]);
   }
 
@@ -207,19 +210,56 @@ export const useAppsStore = defineStore('apps', () => {
     }
   }
 
+  /**
+   * Drops the updates an installed version makes stale, right after the install.
+   *
+   * The app's info gets replaced only when the next refresh reads versions from
+   * the platform, and that refresh can wait while other apps are still being
+   * downloaded: without this, an updated app kept its "Update" button until all
+   * updates started by the user were done.
+   */
+  function markVersionInstalled(appId: string, version: string): void {
+    const app = applicationsInSystem.value.find(a => a.appId === appId);
+    if (!app) {
+      return;
+    }
+    log.debug(`App ${appId} version ${version} is installed`);
+    // A new object: `versions` is shared with the cached record that the next refresh diffs against.
+    (app as { versions: AppInfo['versions'] }).versions = { ...app.versions, current: version };
+    const updatesLeft = app.updates?.filter(u => compareSemVer(u.version, version) > 0);
+    app.updates = updatesLeft && updatesLeft.length > 0 ? updatesLeft : undefined;
+    if (app.updateFromBundle && compareSemVer(app.updateFromBundle, version) <= 0) {
+      app.updateFromBundle = undefined;
+    }
+  }
+
   const downloadAndInstallApp = debouncedFnCall(async function downloadAndInstallApp(
     app: AppInfo,
     version: string,
   ): Promise<PostInstallState | undefined> {
     try {
-      if (!app.versions.packs || !app.versions.packs.includes(version)) {
+      // The given app object may be a stale snapshot (auto-update takes one at
+      // its start), so the store's current record and the platform are asked.
+      const current = applicationsInSystem.value.find(a => a.appId === app.appId)?.versions.current;
+      if (current && compareSemVer(current, version) >= 0) {
+        log.info(`App ${app.appId} is already at version ${current}, not installing ${version}`);
+        return;
+      }
+      // Downloading a version that is already in packs ends, on the platform,
+      // in a failed move into complete/ that is never reported (platform-issues N38).
+      const packs = await w3n.system
+        .apps!.installer!.listAppPacks(app.appId)
+        .catch(() => app.versions.packs);
+      if (!packs?.includes(version)) {
         await downloadApp(app.appId, version, delProcess, upsertProcess);
       }
-      return await installApp(app.appId, version, delProcess, upsertProcess);
+      return await installApp(app.appId, version, delProcess, upsertProcess, () =>
+        markVersionInstalled(app.appId, version),
+      );
     } catch (err) {
-      await w3n.log('error', `Failed to download and install app ${app.appId} version ${version}`, err);
+      log.error(`Failed to download and install app ${app.appId} version ${version}`, err);
     }
-  });
+  }, (app: AppInfo) => app.appId);
 
   async function unpackBundledApp(appId: string): Promise<void> {
     upsertProcess(appId, {
@@ -246,19 +286,20 @@ export const useAppsStore = defineStore('apps', () => {
   }
 
   const installBundledApp = debouncedFnCall(
-    async function installBundledApp(appId: string, version: string): Promise<void> {
+    async function installBundledApp(appId: string, version: string): Promise<boolean> {
       try {
         try {
           await unpackBundledApp(appId);
         } catch (err) {
-          await w3n.log('error', `Failed to unpack bundled version of app ${appId}`, err);
-          return;
+          log.error(`Failed to unpack bundled version of app ${appId}`, err);
+          return false;
         }
         try {
-          await installApp(appId, version, delProcess, upsertProcess);
+          await installApp(appId, version, delProcess, upsertProcess, () => markVersionInstalled(appId, version));
+          return true;
         } catch (err) {
-          await w3n.log('error', `Failed to install app ${appId} version ${version}`, err);
-          return;
+          log.error(`Failed to install app ${appId} version ${version}`, err);
+          return false;
         }
       } finally {
         await updateAppsAndLaunchersInfo();
@@ -271,9 +312,9 @@ export const useAppsStore = defineStore('apps', () => {
     async function installAppFromPack(appId: string, version: string): Promise<void> {
       try {
         try {
-          await installApp(appId, version, delProcess, upsertProcess);
+          await installApp(appId, version, delProcess, upsertProcess, () => markVersionInstalled(appId, version));
         } catch (err) {
-          await w3n.log('error', `Failed to install app ${appId} version ${version}`, err);
+          log.error(`Failed to install app ${appId} version ${version}`, err);
           return;
         }
       } finally {
@@ -302,19 +343,21 @@ export const useAppsStore = defineStore('apps', () => {
   }
 
   async function downloadAndInstallAllAppUpdates(): Promise<void> {
-    const appsAndVersionsToInstall = applicationsInSystem.value
-      .filter(app => !!app.updates)
-      .map(app => ({
-        app,
-        version: app.updates![0].version,
-      }));
+    const appIdsWithUpdates = applicationsInSystem.value.filter(app => !!app.updates).map(app => app.appId);
 
     const appsToRestart: string[] = [];
 
-    for (const { app, version } of appsAndVersionsToInstall) {
-      const postInstallState = await downloadAndInstallApp(app, version);
+    for (const appId of appIdsWithUpdates) {
+      // The user may update apps from the UI while this goes on, and app records
+      // get replaced on refresh: each app is looked up again just before its turn.
+      const app = applicationsInSystem.value.find(a => a.appId === appId);
+      const newest = app?.updates?.reduce((u1, u2) => (compareSemVer(u1.version, u2.version) > 0 ? u1 : u2));
+      if (!app || !newest) {
+        continue;
+      }
+      const postInstallState = await downloadAndInstallApp(app, newest.version);
       if (postInstallState && postInstallState !== 'all-done') {
-        appsToRestart.push(app.appId);
+        appsToRestart.push(appId);
       }
     }
 
@@ -352,7 +395,7 @@ export const useAppsStore = defineStore('apps', () => {
     const bundledAppsForInstall = Object.entries(appPacks).map(([id, version]) => ({ id, version }));
 
     if (bundledAppsForInstall.length === 0) {
-      console.log(`There are no bundled apps to install on first run`);
+      log.info(`There are no bundled apps to install on first run`);
       return;
     }
 
@@ -370,54 +413,46 @@ export const useAppsStore = defineStore('apps', () => {
     for (const { id, version } of bundledAppsForInstall) {
       try {
         initialSetup.value.inProgressAppId = id;
-        await installBundledApp(id, version);
-        await updateAppsAndLaunchersInfo();
-        initialSetup.value.installed += 1;
+        const installed = await installBundledApp(id, version);
+        if (installed) {
+          initialSetup.value.installed += 1;
+        }
       } catch (err) {
-        console.error(`Error occured during installation of bundled app ${id}, version ${version}`, err);
+        log.error(`Error occured during installation of bundled app ${id}, version ${version}`, err);
       }
     }
 
     initialSetup.value = undefined;
     emitEvent({ 'init-setup:done': null });
 
-    w3n.system!.apps!.opener!.triggerAllStartupLaunchers();
+    try {
+      await w3n.system!.apps!.opener!.triggerAllStartupLaunchers();
+    } catch (err) {
+      log.error(`Triggering startup launchers failed`, err);
+    }
 
-    updateAppsAndLaunchersInfo();
+    try {
+      await updateAppsAndLaunchersInfo();
+    } catch (err) {
+      log.error(`Updating apps and launchers info failed`, err);
+    }
   });
 
-  async function addAppPackFromFile(file: web3n.files.ReadonlyFile) {
-    // XXX appId isn't known. Progress event can actually send it at some initial point
-    // upsertProcess(appId, {
-    //   procType: 'unzipping',
-    //   progressValue: 0,
-    // });
-
+  /**
+   * Unpacks an app pack from a file. Throws when unpacking fails, so that the
+   * caller can tell the user. The app id isn't known before the pack is read,
+   * so no progress is shown for it.
+   */
+  async function addAppPackFromFile(file: web3n.files.ReadonlyFile): Promise<void> {
     const { obs, generator: unpackEvents } = observerToGeneratorPipe<web3n.system.apps.AppUnpackProgress>();
     w3n.system.apps!.installer!.addAppPackFromZipFile(file, obs);
     try {
       for await (const ev of unpackEvents) {
-        if (!ev) {
-          continue;
+        if (ev) {
+          log.debug(`App pack unpacking progress`, ev);
         }
-        // XXX
-        // const { numOfFiles, numOfProcessed } = ev;
-        // const progressValue = Math.floor((numOfProcessed / numOfFiles) * 100);
-        // upsertProcess(appId, {
-        //   procType: 'unzipping',
-        //   progressValue,
-        // });
-
-        console.log(ev);
       }
-      // XXX
-    } catch (err) {
-      // XXX
-
-      console.error(`After the loop`, err);
     } finally {
-      // XXX
-      // delProcess(appId, 'unzipping');
       await updateAppsAndLaunchersInfo();
     }
   }

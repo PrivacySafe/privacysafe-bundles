@@ -20,6 +20,9 @@ import type { ChatSrvEmit, DB } from '../../../types/index.ts';
 import { makeSystemEventPhantom, queueSyncPhantom } from '../../mail-sending-service/index.ts';
 import { msgEntityId } from './sync-versions.ts';
 import { capHistory, findMemberKey, isReaction } from './peer-input-checks.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('MsgReactions');
 
 export async function msgReactions({
   data,
@@ -131,7 +134,7 @@ export async function msgReactions({
   }): Promise<void> {
     const msg = await data.getMessage({ chatId, chatMessageId });
     if (msg && (msg.chatMessageType !== 'regular')) {
-      await w3n.log('warning', `Reactions from ${user} to a ${msg.chatMessageType} record ${chatMessageId}; ignoring them`);
+      log.warn(`Reactions from ${user} to a ${msg.chatMessageType} record ${chatMessageId}; ignoring them`);
       return;
     }
     const { reactions: oldReactions, history } = await getNecessaryMsgData({ chatId, chatMessageId });

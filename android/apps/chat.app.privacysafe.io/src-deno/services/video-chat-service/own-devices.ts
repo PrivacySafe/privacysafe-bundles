@@ -147,7 +147,7 @@ export function makeOwnDevices(ctx: VideoChatCtx, inbox: SignalInbox) {
     relayRejoinHeartbeat(
       chatId, ownAddr, localDataStore.getAppDeviceId(), hostAddr, callSessionId,
     ).catch(err => {
-      w3n.log('error', `Failed to relay a heartbeat to own devices`, err);
+      log.error(`Failed to relay a heartbeat to own devices`, err);
     });
   }
 
@@ -184,7 +184,7 @@ export function makeOwnDevices(ctx: VideoChatCtx, inbox: SignalInbox) {
     // webrtc queue for the delay, as it is one SingleProc.
     const dropMessageLater = () => {
       removeMessageFromInbox(msgId, undefined, HANDLED_ELSEWHERE_RETENTION_MILLIS).catch(err => {
-        w3n.log('error', `Failed to remove 'call handled elsewhere' message from inbox`, err);
+        log.error(`Failed to remove 'call handled elsewhere' message from inbox`, err);
       });
     };
 
@@ -340,7 +340,7 @@ export function makeOwnDevices(ctx: VideoChatCtx, inbox: SignalInbox) {
         sendCallHandledElsewhere(
           chatId, ownAddr, localDataStore.getAppDeviceId(), true, record.callSessionId, true,
         ).catch(err => {
-          w3n.log('error', `Failed to tell own device that the call is already going on here`, err);
+          log.error(`Failed to tell own device that the call is already going on here`, err);
         });
       }
       dropMessageLater();
@@ -409,7 +409,7 @@ export function makeOwnDevices(ctx: VideoChatCtx, inbox: SignalInbox) {
       sendWebRTCMsg(
         chatId, hostAddr, ownAddr, rejoinNoticeMsg(callSessionId, ownAddr, Date.now()),
       ).catch(err => {
-        w3n.log('error', `Failed to send re-join notice to host ${hostAddr}`, err);
+        log.error(`Failed to send re-join notice to host ${hostAddr}`, err);
       });
     };
     sendOne();

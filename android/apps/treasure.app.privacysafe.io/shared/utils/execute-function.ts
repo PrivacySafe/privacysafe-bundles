@@ -16,6 +16,9 @@
 */
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import { sleep } from '../processes/sleep.ts';
+import { makeLogger } from '../logger.ts';
+
+const log = makeLogger('ExecuteFunction');
 
 type ExtractArgs<F> = F extends (signal: AbortSignal, ...args: infer P) => any
   ? P
@@ -127,7 +130,7 @@ export async function executeFunc<F extends (...args: any[]) => any, V = Awaited
         break;
       }
 
-      console.warn(`Attempt ${attempt} failed. Retrying in ${retryDelay}ms...`, e);
+      log.warn(`Attempt ${attempt} failed. Retrying in ${retryDelay}ms...`, e);
 
       if (retryDelay > 0) {
         await sleep(retryDelay);
@@ -145,7 +148,7 @@ export async function executeFunc<F extends (...args: any[]) => any, V = Awaited
         fnArgs: fnArgs as unknown[],
       });
 
-  console.error(`All ${totalAttempts} attempts failed.`, finalError);
+  log.error(`All ${totalAttempts} attempts failed.`, finalError);
   actionIfError?.(finalError);
 
   if (!doesErrorPropagateStop) {

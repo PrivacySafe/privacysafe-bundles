@@ -31,6 +31,9 @@
   import { DEFAULT_GROUP, RECORD_TYPE } from '@shared/constants.ts';
   import { appTreasureDenoSrv } from '@/common/services/service-provider.ts';
   import CustomScrollBar from '@/common/components/custom-scroll-bar.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('RecordPage');
 
   const route = useRoute();
   const router = useRouter();
@@ -133,7 +136,7 @@
 
       await backToList();
     } catch (err) {
-      console.error(
+      log.error(
         `Error saving record ${recordData.value!.id}. `,
         err,
       );
@@ -174,7 +177,7 @@
 
         await backToList();
       } catch (err) {
-        console.error(
+        log.error(
           `Error deleting record ${recordData.value!.id}. `,
           err,
         );

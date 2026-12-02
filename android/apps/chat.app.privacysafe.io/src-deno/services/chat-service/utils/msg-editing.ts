@@ -21,6 +21,9 @@ import { makeSystemEventPhantom, queueSyncPhantom } from '../../mail-sending-ser
 import { msgEntityId } from './sync-versions.ts';
 import { capHistory, MAX_MSG_BODY_LENGTH } from './peer-input-checks.ts';
 import { areAddressesEqual } from '../../../../shared-libs/address-utils.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('MsgEditing');
 
 /**
  * Whether a peer's edit may touch a record: an incoming regular message, and in
@@ -135,11 +138,11 @@ export async function msgEditing({
     // system and invitation records, whose body the GUI parses.
     const msg = await data.getMessage({ chatId, chatMessageId });
     if (msg && !isEditableBy(msg, chatId, user)) {
-      await w3n.log('warning', `Edit of ${chatMessageId} by ${user}, who is not its author; ignoring it`);
+      log.warn(`Edit of ${chatMessageId} by ${user}, who is not its author; ignoring it`);
       return;
     }
     if ((typeof body !== 'string') || (body.length > MAX_MSG_BODY_LENGTH)) {
-      await w3n.log('warning', `Edit of ${chatMessageId} by ${user} has no valid body; ignoring it`);
+      log.warn(`Edit of ${chatMessageId} by ${user} has no valid body; ignoring it`);
       return;
     }
     const { body: oldBody, history } = await getNecessaryMsgData({ chatId, chatMessageId });

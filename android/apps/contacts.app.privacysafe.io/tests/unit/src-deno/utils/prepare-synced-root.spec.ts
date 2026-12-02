@@ -55,7 +55,7 @@ describe('prepareSyncedRoot', () => {
     expect(sync.upload).not.toHaveBeenCalled();
     expect(sync.startUpload).not.toHaveBeenCalled();
     expect(sync.adoptRemote).not.toHaveBeenCalled();
-    expect(w3n.w3n.log).toHaveBeenCalledWith('info', expect.stringContaining('offline'));
+    expect(w3n.w3n.log).toHaveBeenCalledWith('info', expect.stringContaining('offline'), undefined);
   });
 
   // The caller retries this in a loop, and one identical line per attempt

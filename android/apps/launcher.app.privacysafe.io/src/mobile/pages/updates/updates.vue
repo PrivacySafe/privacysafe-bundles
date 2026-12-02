@@ -25,11 +25,15 @@
   import type { AppInfo } from '@/common/types';
   import UpdatesPlatform from '@/mobile/components/platform-info.vue';
   import UpdatesApp from '@/mobile/components/app-info.vue';
+  import { makeLogger } from '@/common/utils/logger';
+
+  const log = makeLogger('MobileUpdates');
 
   const { $createNotice } = inject(NOTIFICATIONS_KEY)!;
   const {
     processes,
     canBePlatformUpdated,
+    showPlatformItem,
     needToRestartPlatformAfterUpdate,
     downloadPlatformProc,
     applicationsInSystem,
@@ -53,7 +57,7 @@
       checkProcIsOn.value = true;
       await checkForAllUpdates(true);
     } catch (e) {
-      console.error('Error determining need to update applications. ', e);
+      log.error('Error determining need to update applications', e);
       $createNotice({
         type: 'error',
         content: t('update_check.messages.error.updates'),
@@ -69,20 +73,28 @@
   }
 
   async function onPlatformAction(event: 'update' | 'restart') {
-    if (event === 'update') {
-      await downloadPlatformUpdate();
-    } else {
-      await w3n.system!.platform!.downloader?.quitAndInstall();
+    try {
+      if (event === 'update') {
+        await downloadPlatformUpdate();
+      } else {
+        await w3n.system.platform?.downloader?.quitAndInstall();
+      }
+    } catch (err) {
+      log.error(`Platform action ${event} failed`, err);
     }
   }
 
   async function onAppAction(value: { action: 'update' | 'close:old'; app: AppInfo }) {
-    console.log('onAppAction => ', value);
+    log.info(`App action ${value.action} for ${value.app.appId}`);
     const { action, app } = value;
-    if (action === 'update') {
-      await updateApp(app);
-    } else {
-      await closeOldVersionApps();
+    try {
+      if (action === 'update') {
+        await updateApp(app);
+      } else {
+        await closeOldVersionApps();
+      }
+    } catch (err) {
+      log.error(`App action ${action} for ${app.appId} failed`, err);
     }
   }
 
@@ -126,7 +138,7 @@
 
       <template v-else>
         <div
-          v-if="!canBePlatformUpdated && isEmpty(appsThatNeedUpdate)"
+          v-if="!showPlatformItem && isEmpty(appsThatNeedUpdate)"
           :class="$style.info"
         >
           {{ t('update_check.no_updates') }}
@@ -134,8 +146,8 @@
 
         <template v-else>
           <updates-platform
-            v-if="canBePlatformUpdated"
-            :can-be-platform-updated="canBePlatformUpdated"
+            v-if="showPlatformItem"
+            :can-be-platform-updated="!!canBePlatformUpdated"
             :need-to-restart-platform-after-update="needToRestartPlatformAfterUpdate"
             :download-platform-proc="downloadPlatformProc"
             @action="onPlatformAction"

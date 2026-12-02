@@ -18,6 +18,9 @@ import type { FileStoreService } from '../../types/index.ts';
 import { SingleProc } from '../../../shared-libs/processes/single.ts';
 import { randomStr } from '../../../shared-libs/randomStr.ts';
 import { getFileExtension } from '../../../shared-libs/get-file-extension.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('FileStoreService');
 
 export async function fileStoreService(): Promise<FileStoreService> {
   const fileProc = new SingleProc();
@@ -102,7 +105,7 @@ export async function fileStoreService(): Promise<FileStoreService> {
       await checkFs();
       return await fileProc.startOrChain(() => fs!.readLink(entityId));
     } catch (e) {
-      w3n.log('error', `Error getting link ${entityId}.`, e);
+      log.error(`Error getting link ${entityId}.`, e);
       const { notFound, path } = e as web3n.files.FileException;
       if (path === entityId && notFound) {
         return null;
@@ -131,7 +134,7 @@ export async function fileStoreService(): Promise<FileStoreService> {
 
       return await fileProc.startOrChain(() => fs!.readonlySubRoot(entityId));
     } catch (e) {
-      w3n.log('error', `Error getting file ${entityId}.`, e);
+      log.error(`Error getting file ${entityId}.`, e);
       if (options?.throwOnError) {
         throw e;
       }
@@ -187,7 +190,7 @@ export async function fileStoreService(): Promise<FileStoreService> {
       await walk('');
       return res;
     } catch (e) {
-      w3n.log('error', `Error listing stored folder ${entityId}.`, e);
+      log.error(`Error listing stored folder ${entityId}.`, e);
       return undefined;
     }
   };
@@ -223,7 +226,7 @@ export async function fileStoreService(): Promise<FileStoreService> {
         return stat.isFolder ? fs!.deleteFolder(entityId, true) : fs!.deleteFile(entityId);
       });
     } catch (e) {
-      w3n.log('error', `Error deleting stored entity ${entityId}.`, e);
+      log.error(`Error deleting stored entity ${entityId}.`, e);
     }
   };
 

@@ -258,7 +258,7 @@ export async function videoChatService(
         sendCallHandledElsewhere(
           chatId, ownAddr, localDataStore.getAppDeviceId(), true, rejoinTarget.callSessionId,
         ).catch(err => {
-          w3n.log('error', `Failed to tell own devices that this call is being re-joined here`, err);
+          log.error(`Failed to tell own devices that this call is being re-joined here`, err);
         });
         call = await createAndRegisterCall(chat, chatId, {
           initialState: 'connecting',
@@ -363,7 +363,7 @@ export async function videoChatService(
     // devices go quiet while this one is still setting up its media.
     sendCallHandledElsewhere(chatId, ownAddr, localDataStore.getAppDeviceId(), join, callSessionId)
       .catch(err => {
-        w3n.log('error', `Failed to tell own devices that the call was handled here`, err);
+        log.error(`Failed to tell own devices that the call was handled here`, err);
       });
 
     if (join) {
@@ -389,7 +389,7 @@ export async function videoChatService(
       // it wasn't provided rather than guessing at who the host is.
       if (sender) {
         sendCallDeclined(chatId, sender, ownAddr, callSessionId).catch(err => {
-          w3n.log('error', `Failed to send call-declined to host ${sender}`, err);
+          log.error(`Failed to send call-declined to host ${sender}`, err);
         });
       }
       // Silent, and said outright rather than left to the fact that no role was
@@ -437,7 +437,7 @@ export async function videoChatService(
       // written whenever the message is seen - its id makes a replay at
       // start-up a no-op - but the notice only while it is news.
       recordFailedCallCollision(chatId, sender, callSessionId).catch(err => {
-        w3n.log('error', `Failed to record the failed call collision in chat ${chatId.chatId}`, err);
+        log.error(`Failed to record the failed call collision in chat ${chatId.chatId}`, err);
       });
       if ((Date.now() - deliveryTS) <= MAX_SIGNAL_AGE_MILLIS) {
         sinkGUIEvents({

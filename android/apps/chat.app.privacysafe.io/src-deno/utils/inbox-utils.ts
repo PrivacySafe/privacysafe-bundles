@@ -15,6 +15,9 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 import { sleep } from '../../shared-libs/processes/sleep.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('InboxUtils');
 
 /**
  * Removes a message from the user's inbox by msgId.
@@ -30,16 +33,16 @@ export async function removeMessageFromInbox(
   delayMs?: number | true,
 ): Promise<void> {
   if (logInfo) {
-    await w3n.log('info', logInfo);
+    log.info(logInfo);
   }
 
   if (delayMs) {
     await sleep(delayMs === true ? 250 : delayMs);
   }
 
-  await w3n.mail!.inbox.removeMsg(msgId).catch(async (e: web3n.asmail.InboxException) => {
+  await w3n.mail!.inbox.removeMsg(msgId).catch((e: web3n.asmail.InboxException) => {
     if (!e.msgNotFound) {
-      await w3n.log('error', `Error deleting message ${msgId} from INBOX. `, e);
+      log.error(`Error deleting message ${msgId} from INBOX. `, e);
     }
   });
 }
@@ -62,13 +65,13 @@ export async function removeMessagesFromInboxBatch(
     return;
   }
   if (logInfo) {
-    await w3n.log('info', `${logInfo} (${msgIds.length} message(s))`);
+    log.info(`${logInfo} (${msgIds.length} message(s))`);
   }
   await Promise.all(
     msgIds.map(msgId =>
-      w3n.mail!.inbox.removeMsg(msgId).catch(async (e: web3n.asmail.InboxException) => {
+      w3n.mail!.inbox.removeMsg(msgId).catch((e: web3n.asmail.InboxException) => {
         if (!e.msgNotFound) {
-          await w3n.log('error', `Error deleting message ${msgId} from INBOX. `, e);
+          log.error(`Error deleting message ${msgId} from INBOX. `, e);
         }
       }),
     ),
@@ -79,7 +82,7 @@ export async function removeMessagesFromInboxBatch(
  * Removes a message from the delivery queue by deliveryId.
  */
 export async function removeMsgFromDelivery(id: string): Promise<void> {
-  await w3n.mail!.delivery.rmMsg(id).catch(async err => {
-    await w3n.log('error', `Error deleting message ${id} from delivery. `, err);
+  await w3n.mail!.delivery.rmMsg(id).catch(err => {
+    log.error(`Error deleting message ${id} from delivery. `, err);
   });
 }

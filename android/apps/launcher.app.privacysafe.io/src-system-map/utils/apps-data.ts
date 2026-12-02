@@ -21,6 +21,9 @@ import {
   MAIN_GUI_ENTRYPOINT,
 } from '@/common/lib-common/manifest-utils';
 import { mimeTypeOfImageFile } from '@/common/utils/image-files';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('SystemMapData');
 
 export async function fetchData(interimValue: (apps: AppData[]) => Promise<void>): Promise<AppData[]> {
   const apps: AppData[] = [];
@@ -39,7 +42,7 @@ export async function fetchData(interimValue: (apps: AppData[]) => Promise<void>
           : undefined,
       )
       .catch(err => {
-        console.error(`Failed to get icon file ${m.icon} for app ${m.appDomain}, with error:`, err);
+        log.error(`Failed to get icon file ${m.icon} for app ${m.appDomain}`, err);
         return undefined;
       });
 

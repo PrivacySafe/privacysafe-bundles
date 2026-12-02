@@ -36,6 +36,9 @@
   import { DATE_FORMATS, isDateFormat } from '@main/common/utils/app-settings';
   import { formatContactDate } from '@main/common/utils/contact-dates';
   import type { ContactDate } from '@main/types';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('AppSettings');
 
   defineProps<{
     dialogProps?: Ui3nDialogComponentProps<boolean>;
@@ -66,7 +69,7 @@
     try {
       await settingsStore.setSetting('dateFormat', value);
     } catch (err) {
-      await w3n.log('error', 'Could not save the date format', err);
+      log.error('Could not save the date format', err);
       notifications?.$createNotice({
         type: 'error',
         content: t('settings.saveError'),

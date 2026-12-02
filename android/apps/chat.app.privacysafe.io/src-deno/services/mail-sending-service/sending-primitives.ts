@@ -30,6 +30,9 @@ import type {
   LocalMetadataInDelivery,
   RelatedMessage,
 } from '../../../types/index.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
+
+const log = makeLogger('SendingPrimitives');
 
 /**
  * Adds a message to the delivery queue for sending.
@@ -77,8 +80,7 @@ export async function addMessageToDeliveryList(
     // nothing to do, and what it would report back is not defined. The id is
     // still returned, so that a caller tracking this delivery keeps its
     // contract - it simply never sees progress for it.
-    await w3n.log(
-      'info',
+    log.info(
       recipients.length === 0
         ? `Delivery ${deliveryId} is not started: it was given no recipients`
         : `Delivery ${deliveryId} is not started: every recipient of it is blocked (${recipients.join(', ')})`,
@@ -100,7 +102,7 @@ export async function addMessageToDeliveryList(
     });
     return deliveryId;
   } catch (err) {
-    await w3n.log('error', `Fail to add message to delivery`, err);
+    log.error(`Fail to add message to delivery`, err);
     throw new Error('Fail to add message to delivery', { cause: err });
   }
 }

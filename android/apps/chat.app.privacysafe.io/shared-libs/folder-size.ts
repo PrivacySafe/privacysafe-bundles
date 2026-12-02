@@ -15,6 +15,9 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 import { getEntityStat } from './get-stats-safely.ts';
+import { makeLogger } from './logger.ts';
+
+const log = makeLogger('FolderSize');
 
 /**
  * Size of a folder's content, walked only as far as the given limit.
@@ -38,7 +41,7 @@ export async function folderSizeUpTo(
     } catch (exc) {
       // An unreadable folder is reported as exceeding the limit: its size is
       // unknown, and an unknown size must not end up in the copying branch.
-      await w3n.log('error', `Fail to list folder ${fs.name} while sizing it up`, exc);
+      log.error(`Fail to list folder ${fs.name} while sizing it up`, exc);
       return true;
     }
 

@@ -19,6 +19,8 @@ import { areAddressesEqual } from './address-utils.ts';
 import { filter, streamFrom } from './stream-utils.ts';
 import { makeLogger } from './logger.ts';
 
+const log = makeLogger('AsmailUtils');
+
 type IncomingMessage = web3n.asmail.IncomingMessage;
 type OutgoingMessage = web3n.asmail.OutgoingMessage;
 type DeliveryProgress = web3n.asmail.DeliveryProgress;
@@ -87,7 +89,7 @@ export async function sendMsg(
           try {
             progress?.(p);
           } catch (err) {
-            w3n.log('error', JSON.stringify(err), err);
+            log.error(JSON.stringify(err), err);
           }
           if (p.allDone) {
             isDone = true;
@@ -113,7 +115,7 @@ export async function sendMsg(
       });
     });
   } finally {
-    w3n.mail!.delivery.rmMsg(deliveryId).catch(err => w3n.log('error', JSON.stringify(err), err));
+    w3n.mail!.delivery.rmMsg(deliveryId).catch(err => log.error(JSON.stringify(err), err));
   }
 }
 
@@ -260,7 +262,7 @@ export async function sendMsgWithDeliveryConfirmation(
         // Settled before it is logged: what this function concludes must not
         // hinge on the log going through.
         finish({ ok: true });
-        w3n.log('info', `Delivery ${deliveryId} ${whenUnknown}`).catch(() => {});
+        log.info(`Delivery ${deliveryId} ${whenUnknown}`);
       } else if (state.allDone === 'all-ok') {
         finish({ ok: true });
       } else if (state.allDone === 'with-errors') {
@@ -298,10 +300,9 @@ export async function sendMsgWithDeliveryConfirmation(
         // not a failure.
         if ((err as web3n.asmail.ASMailSendException)?.msgNotFound === true) {
           finish({ ok: true });
-          w3n.log(
-            'info',
+          log.info(
             `Delivery ${deliveryId} confirmed: observing found its record already cleaned up`,
-          ).catch(() => {});
+          );
         } else {
           finish({ ok: false, err });
         }

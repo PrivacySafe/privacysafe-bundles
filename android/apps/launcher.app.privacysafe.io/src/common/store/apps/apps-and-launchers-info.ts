@@ -20,6 +20,9 @@ import { AppInfo, AppLaunchers, Launcher } from '@/common/types';
 import { ref } from 'vue';
 import { makeAppDistInfo } from './system-info/app-distribution-info';
 import { makeCachedAppFiles } from './system-info/cached-app-files';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('AppsInfo');
 
 export function makeAppsAndLaunchersInfoPlace() {
   const appLaunchers = ref<AppLaunchers[]>([]);
@@ -56,6 +59,7 @@ export function makeAppsAndLaunchersInfoPlace() {
         applicationsInSystem.value.push(updatedInfo);
       }
       sortApplicationsInSystem();
+      log.debug(`App info of ${updatedInfo.appId} is replaced, current version ${updatedInfo.versions.current}`);
     } else if (appEvent?.remove) {
       const rmInd = applicationsInSystem.value.findIndex(({ appId }) => appId === appEvent.remove);
       if (rmInd >= 0) {

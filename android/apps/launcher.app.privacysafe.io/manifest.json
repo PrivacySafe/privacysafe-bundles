@@ -1,7 +1,7 @@
 {
   "name": "Dashboard",
   "appDomain": "launcher.app.privacysafe.io",
-  "version": "0.11.48",
+  "version": "0.11.49",
   "icon": "logo.png",
   "description": "Dashboard/Launcher manages and launches your apps.",
 
@@ -62,7 +62,7 @@
       "formFactor": ["desktop", "tablet"],
       "capsRequested": {
         "apps": "opener",
-        "log": "all",
+        "logToPlatform": true,
         "shell": {
           "fsResource": {
             "otherApps": {

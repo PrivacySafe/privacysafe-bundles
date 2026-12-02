@@ -48,6 +48,12 @@ export const fr: MessageSchema = {
     },
     add: {
       tooltip: 'Ajouter une application à partir d’un fichier',
+      error: 'Impossible d’ajouter l’application à partir du fichier',
+    },
+    channel: {
+      stable: 'Stable',
+      beta: 'Bêta',
+      nightly: 'Nightly',
     },
     mobile: {
       menu: {
@@ -69,6 +75,7 @@ export const fr: MessageSchema = {
       terms: 'Conditions d’utilisation',
       license: 'License',
       source: 'Code source',
+      tags: 'Étiquettes',
     },
   },
 
@@ -125,6 +132,10 @@ export const fr: MessageSchema = {
   },
 
   dialog: {
+    'add-app-file': {
+      title: 'Choisissez un fichier d’application 3NWeb',
+      btn: 'Ajouter l’application',
+    },
     'select-logo-file': {
       title: 'Sélectionner un fichier avec un logo personnalisé',
       btn: 'Sélectionner',
@@ -170,6 +181,12 @@ export const fr: MessageSchema = {
     data_removal: {
       section: 'Suppression de données',
       wipe_from_device: 'Effacer les données de cet appareil',
+      confirm: {
+        title: 'Effacer les données de cet appareil ?',
+        text: 'Toutes les données PrivacySafe de cet appareil seront supprimées et la plateforme se fermera. Les données synchronisées avec le serveur ne sont pas affectées.',
+        ok: 'Effacer les données',
+        cancel: 'Annuler',
+      },
     },
     map: {
       tooltip: 'Plan du réseau',

@@ -31,6 +31,9 @@
   import ImagesSlider from '@/desktop/components/images-slider.vue';
   import CustomScrollBar from '@/common/components/custom-scroll-bar.vue';
   import RecordListPlaceholderView from '@/common/components/record-list-placeholder/record-list-placeholder.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('RecordList');
 
   const route = useRoute();
   const router = useRouter();
@@ -110,7 +113,7 @@
   }
 
   function openGroupEditor(groupId?: string) {
-    console.log('openGroupEditor => ', groupId);
+    log.debug(`Opening the group editor for ${groupId || '(new)'}`);
     router.push({ name: APP_ROUTES.GROUP, params: { id: groupId || '' } });
   }
 

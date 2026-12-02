@@ -17,10 +17,13 @@ this program. If not, see <http://www.gnu.org/licenses/>.
 import { ref } from 'vue';
 import { type ThemeId } from '@v1nt1248/3nclient-lib/plugins';
 import { toRO } from '@main/common/utils/readonly';
-import { SystemSettings, getActiveTheme } from '@main/common/services/ui-settings';
+import { SystemSettings, getActiveTheme, type SettingsJSON } from '@main/common/services/ui-settings';
 import { blobFromDataURL } from '@main/common/utils/image-files';
 import type { AppConfig, AvailableLanguage } from '@main/types';
 import { useI18n } from 'vue-i18n';
+import { makeLogger, setDebugLogging } from '@shared/logger';
+
+const log = makeLogger('AppConfig');
 
 export function useSystemLevelAppConfig() {
   const appVersion = ref<string>('');
@@ -45,7 +48,7 @@ export function useSystemLevelAppConfig() {
         const imgBlob = blobFromDataURL(dataURL);
         customLogoSrc.value = URL.createObjectURL(imgBlob);
       } catch (err) {
-        console.error(`Parsing dataURL with customLogo throws error:`, err);
+        log.error(`Parsing dataURL with customLogo throws error:`, err);
       }
     } else {
       customLogoSrc.value = undefined;
@@ -54,23 +57,36 @@ export function useSystemLevelAppConfig() {
 
   let unsubFromConfigWatch: (() => void) | undefined = undefined;
 
+  /**
+   * The app's "developer mode" flag doubles as the switch for diagnostic
+   * logging (see shared-libs/logger.ts) - it is watched here, so that turning
+   * it on in the launcher takes effect without restarting the window.
+   */
+  function applyDebugLoggingFlag(config: Partial<SettingsJSON>): void {
+    setDebugLogging(!!config.allowShowingDevtool);
+  }
+
   async function readAndStartWatchingAppConfig() {
     try {
       const config = await SystemSettings.makeResourceReader();
-      const { lang, colorTheme, customLogo } = await config.getAll();
+      const settings = await config.getAll();
+      const { lang, colorTheme, customLogo } = settings;
+      applyDebugLoggingFlag(settings);
       setLang(lang);
       setColorTheme(getActiveTheme(colorTheme));
       setCustomLogo(customLogo);
       unsubFromConfigWatch = config.watchConfig({
         next: appConfig => {
           const { lang, colorTheme, customLogo } = appConfig;
+          // watchConfig hands over the whole settings file, typed narrower.
+          applyDebugLoggingFlag(appConfig as Partial<SettingsJSON>);
           setLang(lang);
           setColorTheme(getActiveTheme(colorTheme));
           setCustomLogo(customLogo);
         },
       });
     } catch (e) {
-      console.error('Load the app config error: ', e);
+      log.error('Load the app config error: ', e);
     }
   }
 

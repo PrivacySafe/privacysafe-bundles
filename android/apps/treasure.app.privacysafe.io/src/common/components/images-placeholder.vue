@@ -22,6 +22,9 @@
   import { Ui3nIcon } from '@v1nt1248/3nclient-lib';
   import { createImageThumbnail, type ImageThumbnail } from '@/common/utils';
   import { useSyncStore } from '@/common/stores/sync.store';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('ImagesPlaceholder');
 
   const props = withDefaults(
     defineProps<{
@@ -47,7 +50,7 @@
     try {
       return await createImageThumbnail(imgId);
     } catch (err) {
-      w3n.log('error', `Error creating a thumbnail of the image ${imgId}. `, err);
+      log.error(`Error creating a thumbnail of the image ${imgId}. `, err);
       return { state: 'missing' };
     }
   }

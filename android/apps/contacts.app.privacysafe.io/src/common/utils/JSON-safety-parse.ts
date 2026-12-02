@@ -14,11 +14,15 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('JSONParse');
+
 export function JSONSafetyParse<T>(data: string | null, defaultValue?: T): T {
   try {
     return data ? JSON.parse(data) : defaultValue || {} as T;
   } catch (e) {
-    console.error('JSON parsing error, reverting to default. ', e);
+    log.error('JSON parsing error, reverting to default. ', e);
     return defaultValue ?? {} as T;
   }
 }

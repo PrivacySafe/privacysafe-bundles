@@ -17,6 +17,9 @@
 
 import { UPDATE_INFO_CACHE_TTL_SECONDS } from '@/common/constants';
 import { NamedProcs } from '@v1nt1248/3nclient-lib/utils';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('AppDistInfo');
 
 type WritableFS = web3n.files.WritableFS;
 type FileException = web3n.files.FileException;
@@ -103,7 +106,7 @@ export function makeAppDistInfo() {
         return data;
       })
       .catch(err => {
-        w3n.log('info', `Fail to check app ${appId} updates information`, err);
+        log.info(`Fail to check app ${appId} updates information`, err);
         return cachedInfo;
       });
   }
@@ -128,7 +131,7 @@ export function makeAppDistInfo() {
         return data;
       })
       .catch(err => {
-        w3n.log('info', `Fail to check platform updates information`, err);
+        log.info(`Fail to check platform updates information`, err);
         return cachedInfo;
       });
   }
@@ -155,7 +158,7 @@ async function downloadAppData(appId: string): Promise<CachedAppDistributionInfo
       const version = await downloader.getLatestAppVersion(appId, channel);
       data.versions[channel] = version;
     } catch (err) {
-      w3n.log('info', `Fail to get latest version of app ${appId} in channel ${channel}`, err);
+      log.info(`Fail to get latest version of app ${appId} in channel ${channel}`, err);
     }
   }
   return data;
@@ -178,7 +181,7 @@ async function downloadBundleData(downloader: PlatformDownloader): Promise<Cache
       const bundleVerInfo = await downloader.getLatestVersion(channel);
       data.versions[channel] = bundleVerInfo;
     } catch (err) {
-      w3n.log('info', `Fail to get latest version of platform in channel ${channel}`, err);
+      log.info(`Fail to get latest version of platform in channel ${channel}`, err);
     }
   }
   return data;

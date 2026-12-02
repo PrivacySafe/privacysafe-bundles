@@ -50,6 +50,9 @@ import type {
 import type { DB } from '../../../types/index.ts';
 import type { SyncPhantom } from '../../mail-sending-service/sync-phantoms.ts';
 import { MAX_RESYNC_ASKS_PER_SESSION } from '../../../../shared-libs/constants/index.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('MsgResync');
 
 export interface ResyncCtx {
   db: DB;
@@ -162,12 +165,35 @@ export async function requestMsgRecordResync(
       }),
       entity: { entityType: 'msg', entityId, aspect: 'record' },
     });
-    await w3n.log('info', `Requested resync of message record ${chatMessageId}`);
+    log.info(`Requested resync of message record ${chatMessageId}`);
     return true;
   } catch (err) {
-    await w3n.log('error', `Failed to request resync of message record ${chatMessageId}`, err);
+    log.error(`Failed to request resync of message record ${chatMessageId}`, err);
     return false;
   }
+}
+
+/**
+ * How old an ask ('resync:msg-record' or 'resync:chats') may be and still get
+ * an answer.
+ *
+ * An ask stays in the shared inbox long after it was made, and a catch-up scan
+ * replays it. Answering such an ask is wasted at best: a device that is still
+ * alive repeats its asks on its own starts (see requestChatsResyncAtStartup and
+ * the start-up pass over the orphan buffer), so a fresh ask from it is coming
+ * anyway, and a device that is gone gets nothing from the answer. On 2026-12-01
+ * two fresh devices answered asks of 12 long-gone devices of the same user,
+ * a full chats snapshot to each.
+ *
+ * 24 hours is a first guess, set well above the gap between starts of a
+ * device in use; the "Not answering … ask" lines in the log are what to check
+ * it against.
+ */
+export const RESYNC_ASK_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** Tells an ask too old to answer (see RESYNC_ASK_MAX_AGE_MS). */
+export function isStaleResyncAsk(askTimestamp: number | undefined, now: number): boolean {
+  return !!askTimestamp && now - askTimestamp > RESYNC_ASK_MAX_AGE_MS;
 }
 
 /**
@@ -245,11 +271,16 @@ export async function respondToMsgRecordResync(
       ownAddr: ctx.ownAddr,
       phantom,
       entity: { entityType: 'msg', entityId, aspect: 'record' },
+      // The phantom keeps the record's own time as its ordering token, but it
+      // is journalled now: journalled at the record's time, any record older
+      // than the synchronization window was aged out in the same pass and never
+      // sent (28 answers lost on 2026-12-01).
+      journalTs: Date.now(),
     });
     ctx.answeredTargets.add(entityId);
-    await w3n.log('info', `Answered resync ask for message record ${chatMessageId}`);
+    log.info(`Answered resync ask for message record ${chatMessageId}`);
   } catch (err) {
-    await w3n.log('error', `Failed to answer resync ask for message record ${chatMessageId}`, err);
+    log.error(`Failed to answer resync ask for message record ${chatMessageId}`, err);
   }
 }
 
@@ -269,7 +300,7 @@ export async function requestResyncForStuckOrphans(ctx: ResyncCtx): Promise<void
     return;
   }
 
-  await w3n.log('info', `Asking other devices for ${targets.length} message record(s) buffered orphans wait for`);
+  log.info(`Asking other devices for ${targets.length} message record(s) buffered orphans wait for`);
 
   let sent = 0;
   for (const { chatId, targetMessageId } of targets) {
@@ -279,8 +310,7 @@ export async function requestResyncForStuckOrphans(ctx: ResyncCtx): Promise<void
   }
 
   if (sent < targets.length) {
-    await w3n.log(
-      'info',
+    log.info(
       `Resync pass sent ${sent} ask(s) of ${targets.length}; the rest waits for the next session`,
     );
   }

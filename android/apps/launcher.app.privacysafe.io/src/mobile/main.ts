@@ -27,8 +27,12 @@ import { piniaRouter } from '@/common/plugins/pinia-router';
 import { router } from './router';
 
 import App from '@/mobile/pages/app/app.vue';
+import { initLogging, makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('MobileMain');
 
 function initialApp() {
+  initLogging();
   try {
     const pinia = createPinia();
     pinia.use(piniaRouter);
@@ -36,14 +40,11 @@ function initialApp() {
 
     const app = createApp(App);
     app.config.globalProperties.$router = router;
-    app.config.compilerOptions.isCustomElement = tag => {
-      return tag.startsWith('ui3n-');
-    };
 
     app.use(pinia).use(i18n).use(vueBus).use(notifications).use(dialogs).use(theme, { theme: 'dark' }).use(router);
     app.mount('#mobile');
   } catch (err) {
-    console.error('🔥 ERROR CREATE APP. ', err);
+    log.error('Creating the app failed', err);
   }
 }
 

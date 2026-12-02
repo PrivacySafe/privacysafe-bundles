@@ -17,6 +17,9 @@ this program. If not, see <http://www.gnu.org/licenses/>.
 
 import { ref } from 'vue';
 import { ConnectivityStatus } from '@/common/types';
+import { makeLogger } from '@/common/utils/logger';
+
+const log = makeLogger('Connectivity');
 
 export function makeConnectivityStatus() {
   const connectivityStatus = ref<string>('offline');
@@ -33,7 +36,9 @@ export function makeConnectivityStatus() {
 
   async function initialize() {
     await fetchConnectivityStatus();
-    connectivityTimerId.value = setInterval(fetchConnectivityStatus, 60000);
+    connectivityTimerId.value = setInterval(() => {
+      fetchConnectivityStatus().catch(err => log.warn('Checking connectivity failed', err));
+    }, 60000);
   }
 
   function stopConnectivityCheck() {

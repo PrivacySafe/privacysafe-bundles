@@ -70,7 +70,11 @@ export type IceProgressEvent =
   | { kind: 'gather-error'; url: string; code: number; text: string }
   | { kind: 'remote-candidates'; added: CandidateCounts; total: CandidateCounts }
   | { kind: 'checks'; summary: ChecksSummary }
-  | { kind: 'selected'; local: string; remote: string }
+  | {
+    kind: 'selected'; local: string; remote: string;
+    /** Either end of the pair in use is a TURN relay. */
+    relayed: boolean;
+  }
   | { kind: 'failed'; pairs: string[] };
 
 export interface IceDiagnostics {
@@ -194,7 +198,9 @@ export function attachIceDiagnostics(
   let ticksSinceLine = 0;
   let lastPairs: string[] = [];
 
-  const readPairs = async (): Promise<{ summary: ChecksSummary; lines: string[]; selected?: string[] }> => {
+  const readPairs = async (): Promise<{
+    summary: ChecksSummary; lines: string[]; selected?: string[]; relayed?: boolean;
+  }> => {
     const stats = await pc.getStats();
     const pairs: (PairLike & { nominated?: boolean; localCandidateId?: string; remoteCandidateId?: string })[] = [];
     let selectedId: string | undefined;
@@ -208,6 +214,7 @@ export function attachIceDiagnostics(
     const cand = (id?: string): StatsCandidateLike | undefined => (id ? stats.get(id) : undefined);
     const lines = pairs.map(p => describePair(p, cand(p.localCandidateId), cand(p.remoteCandidateId)));
     let selected: string[] | undefined;
+    let relayed: boolean | undefined;
     const sel = selectedId
       ? stats.get(selectedId)
       : pairs.find(p => (p.state === 'succeeded') && p.nominated);
@@ -216,8 +223,10 @@ export function attachIceDiagnostics(
         describeStatsCandidate(cand(sel.localCandidateId)),
         describeStatsCandidate(cand(sel.remoteCandidateId)),
       ];
+      relayed = (cand(sel.localCandidateId)?.candidateType === 'relay')
+        || (cand(sel.remoteCandidateId)?.candidateType === 'relay');
     }
-    return { summary: summarizePairs(pairs), lines, selected };
+    return { summary: summarizePairs(pairs), lines, selected, relayed };
   };
 
   const dumpPairs = (why: string, lines: string[]): void => {
@@ -279,11 +288,11 @@ export function attachIceDiagnostics(
     if (state === 'connected') {
       everConnected = true;
       lastChecks = undefined;
-      readPairs().then(({ summary, selected }) => {
+      readPairs().then(({ summary, selected, relayed }) => {
         if (selected) {
           log.info(`${label}: connected via local ${selected[0]} <-> remote ${selected[1]} ` +
             `(${formatChecks(summary)})`);
-          emit({ kind: 'selected', local: selected[0], remote: selected[1] });
+          emit({ kind: 'selected', local: selected[0], remote: selected[1], relayed: !!relayed });
         } else {
           log.info(`${label}: connected, selected pair not reported yet (${formatChecks(summary)})`);
         }

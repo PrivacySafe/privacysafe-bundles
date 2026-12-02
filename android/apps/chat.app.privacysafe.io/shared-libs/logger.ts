@@ -157,9 +157,40 @@ export function setLogRelay(relay: LogRelay | undefined): void {
   logRelay = relay;
 }
 
-function emit(type: 'error' | 'info' | 'warning', scope: string, msg: string, details?: unknown): void {
+/**
+ * The level of a line, as one letter right after its time.
+ *
+ * The platform does write the level of every entry, but on a header line of its
+ * own (`Log level: info.`), so grepping the messages never sees it. With the
+ * letter in the line itself, `grep ' E \['` gives the errors and
+ * `grep -E ' (E|W) \['` errors and warnings, still in time order. 'D' is a
+ * debug line: the platform has no such level and gets it as 'info'.
+ */
+export type LevelMark = 'E' | 'W' | 'I' | 'D';
+
+const MARK_OF_TYPE: Record<'error' | 'info' | 'warning', LevelMark> = {
+  error: 'E',
+  warning: 'W',
+  info: 'I',
+};
+
+/**
+ * The line as it goes to the log: `HH:MM:SS.mmm X [user] [Scope] message`.
+ * Exported for the specs, which pin the shape that greps over logs rely on.
+ */
+export function composeLine(mark: LevelMark, scope: string, msg: string): string {
   const userPrefix = logUserAddress ? `[${logUserAddress}] ` : '';
-  const line = `${timeOfLine()} ${userPrefix}[${scope}] ${msg}`;
+  return `${timeOfLine()} ${mark} ${userPrefix}[${scope}] ${msg}`;
+}
+
+function emit(
+  type: 'error' | 'info' | 'warning',
+  scope: string,
+  msg: string,
+  details?: unknown,
+  mark: LevelMark = MARK_OF_TYPE[type],
+): void {
+  const line = composeLine(mark, scope, msg);
   w3n.log(type, line, details).catch(() => {
     // Nothing sensible to do about a failing log, and certainly not another log
   });
@@ -182,7 +213,7 @@ export function makeLogger(scope: string): Logger {
   return {
     debug(msg, details) {
       if (debugEnabled) {
-        emit('info', scope, msg, details);
+        emit('info', scope, msg, details, 'D');
       }
     },
     info(msg, details) {

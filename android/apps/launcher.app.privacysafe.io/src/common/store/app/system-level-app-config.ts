@@ -20,6 +20,9 @@ import { makeAppConfigs } from '@/common/store/app/ui-settings';
 import { blobFromDataURL } from '@/common/utils/image-files';
 import type { AppConfig, AvailableLanguage } from '@/common/types';
 import { useI18n } from 'vue-i18n';
+import { makeLogger, setDebugLogging } from '@/common/utils/logger';
+
+const log = makeLogger('AppConfig');
 
 function getActiveTheme(value: ThemeId | 'default' | 'dark1' | 'dark2'): ThemeId {
   if (value === 'default') {
@@ -60,18 +63,28 @@ export function makeSystemLevelAppConfig() {
 
   function setAllowShowingDevtool(value: boolean) {
     allowShowingDevtool.value = value;
+    setDebugLogging(value);
   }
 
+  /** The logo the current customLogoSrc was made from: any config change calls setCustomLogo. */
+  let shownLogoDataURL: AppConfig['customLogo'] = undefined;
+
   async function setCustomLogo(dataURL: AppConfig['customLogo']): Promise<void> {
+    if (dataURL === shownLogoDataURL) {
+      return;
+    }
+    shownLogoDataURL = dataURL;
+    if (customLogoSrc.value) {
+      URL.revokeObjectURL(customLogoSrc.value);
+      customLogoSrc.value = undefined;
+    }
     if (dataURL) {
       try {
         const imgBlob = blobFromDataURL(dataURL);
         customLogoSrc.value = URL.createObjectURL(imgBlob);
       } catch (err) {
-        console.error(`Parsing dataURL with customLogo throws error:`, err);
+        log.error(`Parsing dataURL with customLogo throws error`, err);
       }
-    } else {
-      customLogoSrc.value = undefined;
     }
   }
 
@@ -99,7 +112,7 @@ export function makeSystemLevelAppConfig() {
         },
       });
     } catch (e) {
-      console.error('Load the app config error: ', e);
+      log.error('Load the app config error', e);
     }
   }
 

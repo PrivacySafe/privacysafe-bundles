@@ -26,6 +26,9 @@ import {
   toConnectivityStatus,
   withServerReachability,
 } from '@main/common/utils/connectivity-status';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('Connectivity');
 
 const state = ref<ConnectivityState>({ network: false, server: 'unknown' });
 
@@ -70,7 +73,7 @@ function startWatching(): void {
       state.value = nextConnectivityState(state.value, event);
     },
     error: err => {
-      void w3n.log('error', 'Error while watching the connectivity', err);
+      log.error('Error while watching the connectivity', err);
     },
   });
 }

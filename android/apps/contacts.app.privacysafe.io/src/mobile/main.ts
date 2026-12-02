@@ -20,6 +20,7 @@ import { theme, dialogs, notifications, vueBus } from '@v1nt1248/3nclient-lib/pl
 import { piniaRouter } from '@main/common/plugins/pinia-router';
 import { router } from './router';
 import { initializeServices } from '@main/common/services/services-provider';
+import { initDebugLogging } from '@shared/logger';
 
 import '@v1nt1248/3nclient-lib/variables.css';
 import '@v1nt1248/3nclient-lib/style.css';
@@ -28,6 +29,10 @@ import '@main/common/assets/styles/main.css';
 import i18n from '@main/common/data/i18';
 
 import App from '@main/mobile/pages/app.vue';
+
+// The diagnostic switch is read through the shell, not through the service, so
+// it does not wait for the service to connect.
+void initDebugLogging();
 
 initializeServices().then(() => {
   const pinia = createPinia();

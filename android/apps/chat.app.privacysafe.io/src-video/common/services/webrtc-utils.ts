@@ -1095,6 +1095,13 @@ export interface RetryWatcherOptions {
    * apart, and only the caller can look at the pc.
    */
   describeState?: () => string;
+  /**
+   * Told of every retry as it is scheduled, for showing the user that a re-send
+   * is coming and when (see setup-progress.ts). `attempt`/`of` are 0 for a fast
+   * retry, which answers a reported send failure and has no place in the count
+   * of unanswered attempts. Must not throw; it is guarded all the same.
+   */
+  onScheduled?: (info: { attempt: number; of: number; inMs: number }) => void;
 }
 
 /**
@@ -1160,6 +1167,15 @@ export function createRetryWatcher(opts: RetryWatcherOptions): {
         ? `${opts.label}: Scheduling FAST retry ${fastRetryCount + 1}/${opts.maxFastRetries} in ${delay}ms${state}`
         : `${opts.label}: Scheduling retry ${retryCount + 1}/${opts.maxRetries} in ${delay}ms${state}`,
     );
+    try {
+      opts.onScheduled?.(
+        fastRetry
+          ? { attempt: 0, of: 0, inMs: delay }
+          : { attempt: retryCount + 1, of: opts.maxRetries, inMs: delay },
+      );
+    } catch {
+      // Same as the diagnostics above: an indicator must never cancel a retry.
+    }
 
     timer = setTimeout(async () => {
       if (opts.shouldSkip()) {

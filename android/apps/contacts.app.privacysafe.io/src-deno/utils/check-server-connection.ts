@@ -16,6 +16,9 @@
 */
 import type { ContactEvent } from '../../src/types/index.ts';
 import { SERVER_REQUEST_TIMEOUT_MS, withTimeout } from './storage-connection.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('ServerConnection');
 
 /**
  * Whether the storage server answers right now. Bounded by
@@ -48,7 +51,7 @@ export async function checkServerConnection(
     if ((err as web3n.ConnectException).type === 'connect') {
       emitStorageEvent?.({ event: 'server:reachability', payload: { reachable: false } });
     } else {
-      console.error('🔥 Error while checking server connection. ', err);
+      log.error('🔥 Error while checking server connection. ', err);
     }
     return false;
   }

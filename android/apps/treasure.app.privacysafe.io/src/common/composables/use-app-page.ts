@@ -44,8 +44,12 @@ import type {
   TreasureRecord,
   TreasureUpdateEvent,
   TreasureServerReachabilityEvent,
+  SettingsJSON,
 } from '@shared/@types';
 import BackupCreatingDialog from '@/common/components/dialogs/backup-creating-dialog.vue';
+import { makeLogger } from '@shared/logger';
+
+const log = makeLogger('AppPage');
 
 export function useAppPage() {
   const { t } = useI18n();
@@ -59,6 +63,7 @@ export function useAppPage() {
     getUser,
     setAppWindowSize,
     getAppConfig,
+    applyDebugLoggingFlag,
     setLang,
     setColorTheme,
     setCustomLogo,
@@ -161,6 +166,8 @@ export function useAppPage() {
     config.watchConfig({
       next: appConfig => {
         const { lang, colorTheme, customLogo } = appConfig;
+        // watchConfig hands over the whole settings file, typed narrower.
+        applyDebugLoggingFlag(appConfig as Partial<SettingsJSON>);
         setLang(lang);
         setColorTheme(getActiveTheme(colorTheme));
         setCustomLogo(customLogo);
@@ -243,7 +250,17 @@ export function useAppPage() {
           // no default
         }
       },
-      error: err => w3n.log('error', '🔥 Error watching storage events. ', err),
+      error: err => {
+        // A closed connection is what a normal shutdown looks like from here:
+        // the service goes away and this observable errors. Logged as an
+        // error it buried real failures under one such entry per app close
+        // (seen in a live run of 2026-12-02); the contacts app does the same.
+        if ((err as web3n.rpc.RPCException).connectionClosed) {
+          return;
+        }
+
+        log.error('🔥 Error watching storage events. ', err);
+      },
       complete: () => treasureSrvConnection.close(),
     });
 
@@ -254,7 +271,7 @@ export function useAppPage() {
     try {
       reportServerReachability(await appTreasureDenoSrv.getServerReachability());
     } catch (err) {
-      w3n.log('error', '🔥 Error reading the server reachability. ', err);
+      log.error('🔥 Error reading the server reachability. ', err);
     }
   });
 

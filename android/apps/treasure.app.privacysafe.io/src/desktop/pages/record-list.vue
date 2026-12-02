@@ -33,6 +33,9 @@
   import TreasureGroups from '@/desktop/components/groups.vue';
   import TreasureToolbar from '@/desktop/components/toolbar.vue';
   import TreasuresTable from '@/desktop/components/treasures-table/treasures-table.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('RecordList');
 
   const { sortTreasuresTableData, sortTreasuresRecentData } = useSort();
 
@@ -97,7 +100,7 @@
         content: t('list.notifications.success.saving'),
       });
     } catch (err) {
-      console.error(`Error saving record ${data!.id}. `, err);
+      log.error(`Error saving record ${data!.id}. `, err);
       $createNotice({
         type: 'error',
         content: t('list.notifications.error.saving', {
@@ -112,7 +115,7 @@
     try {
       await removeRecord(data.id);
     } catch (err) {
-      console.error(`Error deleting record ${data!.id}. `, err);
+      log.error(`Error deleting record ${data!.id}. `, err);
       $createNotice({
         type: 'error',
         content: t('list.notifications.error.deleting', {
@@ -160,7 +163,7 @@
     try {
       await upsertGroup(data!);
     } catch (err) {
-      console.error(`Error saving group ${data!.id || '(new)'}. `, err);
+      log.error(`Error saving group ${data!.id || '(new)'}. `, err);
       $createNotice({
         type: 'error',
         content: t('list.notifications.error.saving', { entity: 'group', name: data!.name }),
@@ -172,7 +175,7 @@
     try {
       await deleteGroup(group.id);
     } catch (err) {
-      console.error(`Error deleting group ${group!.id}. `, err);
+      log.error(`Error deleting group ${group!.id}. `, err);
       $createNotice({
         type: 'error',
         content: t('list.notifications.error.deleting', { entity: 'group', name: group!.name }),

@@ -1,12 +1,13 @@
 {
   "name": "treasure.app.privacysafe.io",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "private": true,
   "type": "module",
   "scripts": {
     "copy-assets": "node scripts/copy-assets.js",
     "dev": "pnpm copy-assets && vite",
     "build:deno": "bash bundle-deno-code.sh",
+    "build:deno:dev": "bash bundle-deno-code.sh --dev",
     "build:gui": "vue-tsc --noEmit && vite build",
     "build": "pnpm lint && pnpm copy-assets && pnpm build:gui && pnpm build:deno",
     "serve": "vite preview",

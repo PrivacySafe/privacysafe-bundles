@@ -37,6 +37,9 @@ import type {
   SharedPerson,
   ShareProgress,
 } from '../src/types/index.ts';
+import { makeLogger } from '../shared-libs/logger.ts';
+
+const log = makeLogger('ContactsShare');
 
 const YIELD_EVERY = 10;
 const YIELD_MS = 5;
@@ -103,7 +106,7 @@ export async function contactsShareSrv({
   // what is still here was left by a run that ended halfway.
   if (await localFs.checkFolderPresence(SHARE_TMP_FOLDER)) {
     await localFs.deleteFolder(SHARE_TMP_FOLDER, true).catch(err =>
-      w3n.log('warning', `Fail to remove leftovers of sharing contacts`, err),
+      log.warn(`Fail to remove leftovers of sharing contacts`, err),
     );
   }
 
@@ -143,7 +146,7 @@ export async function contactsShareSrv({
             }
           } catch (err) {
             // A contact without its picture is still worth sharing.
-            await w3n.log('warning', `Avatar ${avatarId} is left out of the shared contacts`, err);
+            log.warn(`Avatar ${avatarId} is left out of the shared contacts`, err);
           }
         }
         contacts.push(toSharedPerson(contact, hasAvatar));
@@ -198,7 +201,7 @@ export async function contactsShareSrv({
       const status = await callChatApp(srv => srv.getOneToOneChatStatus(addr));
       return status === 'on';
     } catch (err) {
-      await w3n.log('warning', `Fail to check a chat with ${addr} in the chat app`, err);
+      log.warn(`Fail to check a chat with ${addr} in the chat app`, err);
       return false;
     }
   }
@@ -271,7 +274,7 @@ export async function contactsShareSrv({
         percent: 0,
       });
       if (!isCancelled) {
-        await w3n.log('error', `Fail to share contacts via ${channel}`, err);
+        log.error(`Fail to share contacts via ${channel}`, err);
       }
       throw err;
     } finally {
@@ -282,7 +285,7 @@ export async function contactsShareSrv({
       // The other app has its own copy by now, or there is nothing to send.
       if (tmpFolder && fileName) {
         await tmpFolder.deleteFile(fileName).catch(err =>
-          w3n.log('warning', `Fail to remove a file ${fileName} of shared contacts`, err),
+          log.warn(`Fail to remove a file ${fileName} of shared contacts`, err),
         );
       }
     }

@@ -38,7 +38,14 @@ import {
 import { useAppStore } from '@video/common/store/app.store';
 import { useStreamsStore } from '@video/common/store/streams.store';
 import type { PeerVideo } from '~/index';
-import type { ClientWebRTCChannel, HostWebRTCChannel, ConnectingPeer } from '@video/common/types';
+import type {
+  CallTile,
+  ClientWebRTCChannel,
+  ConnectingPeer,
+  HostWebRTCChannel,
+} from '@video/common/types';
+import { deriveSetupView } from '@video/common/utils/setup-progress';
+import type { RemoteParticipant } from '@video/common/store/streams.store';
 import { createClientChannel } from '@video/common/services/client-channel';
 import { createHostChannel } from '@video/common/services/host-channel';
 import { createClientSignalingChannel } from '@video/common/services/client-signaling-channel';
@@ -49,6 +56,7 @@ import {
   registerPeerLeftHandler,
   registerHostHeartbeatHandler,
   registerUndeliveredInviteHandler,
+  registerDeliveredInviteHandler,
   registerRejoiningPeerHandler,
   registerRoleSwitchHandler,
   notifyHostEndedCall,
@@ -104,6 +112,15 @@ const CALL_SETUP_TIMEOUT_MS = 90_000;
  */
 const GROUP_HOST_SETUP_TIMEOUT_MS = 150_000;
 
+/**
+ * How far ahead of the setup timeout the window says it is about to close.
+ *
+ * The timeout already explains itself as it fires, but by then the window is
+ * going: a notice that appears together with the thing it warns of warns of
+ * nothing. Half a minute is enough to read it and to hang up by hand instead.
+ */
+const CLOSING_NOTICE_MS = 30_000;
+
 export function useInCalls() {
   const { t } = useI18n();
   const dialog = inject<DialogsPlugin>(DIALOGS_KEY)!;
@@ -148,6 +165,20 @@ export function useInCalls() {
   const isFullscreen = ref(false);
   const isParticipantListOpen = ref(false);
 
+  /**
+   * The clock every "for how long" on screen is read against, ticking once a
+   * second while the call view is mounted. One clock for all of them, so that
+   * two tiles never disagree, and a ref, so that only what actually reads it
+   * re-renders (see callTiles).
+   */
+  const now = ref(Date.now());
+
+  /** When the call closes itself if nobody connects; `null` when no such deadline runs. */
+  const setupDeadlineAt = ref<number | null>(null);
+
+  /** Whose connection journal is open; `null` when none is. */
+  const detailsPeerAddr = ref<string | null>(null);
+
   // ===========================================================================
   // peerVideos — mapped from remoteParticipants in the store
   // ===========================================================================
@@ -179,8 +210,25 @@ export function useInCalls() {
     JSON.stringify(activePeerVideos.value.map(p => p.peerAddr)),
   );
 
+  /**
+   * A participant's status in words.
+   *
+   * 'invited' reads differently from the two ends of a call: the host is the
+   * one calling, while a client only knows that the person is expected - it did
+   * not invite anyone, and "Calling {user}…" in its window described something
+   * it was not doing.
+   */
+  function statusTextOf(p: RemoteParticipant, peerName: string): string {
+    if ((p.connectionStatus === 'invited') && !streams.isHost) {
+      return t('call.text.participant_awaited', { user: peerName });
+    }
+    return t(CONNECTION_STATUS_I18N_KEY[p.connectionStatus], { user: peerName });
+  }
+
   // Derived directly from remoteParticipantsList (not peerVideos) so each entry
   // carries its ConnectionStatus — peerVideos only knows stream presence.
+  // Feeds the participants panel, which is where every participant's standing
+  // is listed - including the ones the grid has stopped showing.
   const connectingPeers = computed<ConnectingPeer[]>(() =>
     remoteParticipantsList.value
       .filter(
@@ -195,35 +243,102 @@ export function useInCalls() {
           peerAddr: p.addr,
           peerName,
           status: p.connectionStatus,
-          statusText: t(CONNECTION_STATUS_I18N_KEY[p.connectionStatus], { user: peerName }),
+          statusText: statusTextOf(p, peerName),
         };
       }),
   );
 
   /**
-   * Peers actively in a handshake (shown as individual banner rows).
+   * The call grid: a tile per participant, with media or without.
    *
-   * Both sets are subtracted, and neither is the complement of the other: those
-   * still being waited for are rolled up into the summary row below, while those
-   * whose answer is settled - declined, unanswered, never reached - leave the
-   * banner altogether. Their status stays visible in the participants panel,
-   * which reads the same `connectingPeers`.
+   * A participant without media used to exist only as a line in a banner, and
+   * everyone still being rung as a single count - so a call being set up was an
+   * empty window with a caption that did not change for a minute. A tile per
+   * person says who the call is waiting for, and each tile says what is
+   * happening on the way to that person (see setup-progress.ts).
+   *
+   * Those whose answer is settled (declined, did not answer, not reached) or
+   * whose link is gone keep their tile only until somebody is actually in the
+   * call: before that the tile is the whole story of the call, after it is a
+   * dead square next to live video. Their standing stays in the participants
+   * panel either way.
+   *
+   * `now` is read only for tiles that show a clock, so a call that is fully
+   * up does not re-render once a second.
    */
-  const activeConnectingPeers = computed(() =>
-    connectingPeers.value.filter(
-      p => !WAITING_STATUSES.has(p.status) && !SETTLED_STATUSES.has(p.status),
-    ),
-  );
+  const callTiles = computed<CallTile[]>(() => {
+    const participants = remoteParticipantsList.value.filter(p => !p.addr.startsWith('screen:'));
+    const someoneHasMedia = participants.some(p => !!p.stream);
+    const tiles: CallTile[] = [];
+    for (const p of participants) {
+      const settled = !p.stream
+        && (SETTLED_STATUSES.has(p.connectionStatus) || BANNER_HIDDEN_STATUSES.has(p.connectionStatus));
+      if (settled && someoneHasMedia) {
+        continue;
+      }
+      const peerName = getContactName(p.addr);
+      const ctx = streams.setupContextOf(p);
+      // With media, the steps matter only until the link under it is up: the
+      // last step ('media') is the tile's own business, see peer-video.vue.
+      const stepsMatter = !settled && !!ctx.role
+        && (!p.stream || (p.progress.activeId !== 'media' && p.progress.activeId !== null));
+      const reconnectingSince = p.reconnecting ? p.progress.reconnectingSince : undefined;
+      tiles.push({
+        peerAddr: p.addr,
+        peerName,
+        videoMuted: p.videoMuted,
+        audioMuted: p.audioMuted,
+        vaStream: p.stream ?? undefined,
+        isReconnecting: p.reconnecting,
+        statusText: statusTextOf(p, peerName),
+        settled,
+        ...(stepsMatter ? { setupView: deriveSetupView(p.progress, ctx, now.value) } : {}),
+        ...((reconnectingSince !== undefined)
+          ? { reconnectingForMs: Math.max(0, now.value - reconnectingSince) }
+          : {}),
+        reconnectAttempt: p.progress.reconnectAttempt,
+      });
+    }
+    return tiles;
+  });
 
   /**
-   * Peers still being waited for, rolled up into a single summary row. Counted
-   * by status rather than as "everyone who is not actively connecting": that
-   * difference is what used to promise the arrival of a peer who had already
-   * declined or rung out.
+   * Time left before the call closes itself for want of anyone connecting, once
+   * that is close enough to be worth saying (see CLOSING_NOTICE_MS).
+   *
+   * One line for the whole window, not one per tile: it is the call that is
+   * closing, not any one participant's connection.
    */
-  const waitingPeersCount = computed(() =>
-    connectingPeers.value.filter(p => WAITING_STATUSES.has(p.status)).length,
-  );
+  const closingInMs = computed<number | null>(() => {
+    if (setupDeadlineAt.value === null) {
+      return null;
+    }
+    const left = setupDeadlineAt.value - now.value;
+    return (left <= CLOSING_NOTICE_MS) ? Math.max(0, left) : null;
+  });
+
+  /**
+   * The journal of the connection picked for a closer look, if any.
+   *
+   * Not `connectionDetails`: in a page's template that name is also what
+   * <connection-details> resolves to, ahead of the imported component.
+   */
+  const connectionJournal = computed(() => {
+    const participant = detailsPeerAddr.value
+      ? streams.getParticipant(detailsPeerAddr.value)
+      : undefined;
+    return participant
+      ? { peerName: getContactName(participant.addr), entries: participant.progress.log }
+      : null;
+  });
+
+  function openConnectionDetails(peerAddr: string): void {
+    detailsPeerAddr.value = peerAddr;
+  }
+
+  function closeConnectionDetails(): void {
+    detailsPeerAddr.value = null;
+  }
 
   /**
    * The caller hears the ringtone while the people called are still being rung:
@@ -376,6 +491,7 @@ export function useInCalls() {
       onClientConnected: handleClientConnected,
       onClientDisconnected: handleClientDisconnected,
       onClientConnectionStateChange: handleClientConnectionStateChange,
+      onSetupEvent: (clientAddr, event) => streams.noteSetupEvent(clientAddr, event),
       onClientTrack: handleClientTrack,
       onStreamStateChanged: handleStreamStateChanged,
       onStreamSenderInfo: handleStreamSenderInfo,
@@ -412,6 +528,13 @@ export function useInCalls() {
 
     streams.setClientSignalingChannel(signalingChannel);
 
+    // The host was seeded 'invited' like everyone else in the roster, and
+    // nothing moves it on until the peer connection changes state - which it
+    // does only once the host's answer is here. Left at 'invited', the host
+    // would be swept to "not responding" 45s in, while this window is in the
+    // middle of asking to join and waiting for exactly that answer.
+    handleClientConnectionStateChange(config.hostAddr, 'initializing');
+
     clientChannel.value = createClientChannel({
       hostAddr: config.hostAddr,
       ownAddr: streams.ownAddr,
@@ -421,6 +544,9 @@ export function useInCalls() {
       onRemoteTrack: handleRemoteTrack,
       onRemoteTrackDetached: handleRemoteTrackDetached,
       onConnectionStateChange: handleConnectionStateChange,
+      // The client's one connection is its link to the host, so its progress
+      // is the host's tile's (same reasoning as in handleConnectionStateChange).
+      onSetupEvent: event => streams.noteSetupEvent(config.hostAddr, event),
       onRemoteStreamStateChanged: handleRemoteStreamStateChanged,
       onStreamSenderInfo: handleStreamSenderInfo,
       onParticipantLeft: handleParticipantLeft,
@@ -687,6 +813,13 @@ export function useInCalls() {
   const unregisterUndeliveredInviteHandler =
     registerUndeliveredInviteHandler(handleUndeliveredInvite);
 
+  // The other outcome of the same send: the platform confirmed the invitation
+  // reached the peer's mail server. From here on the wait is for a person to
+  // pick up, not for a message to arrive - which is what the tile then says.
+  const unregisterDeliveredInviteHandler = registerDeliveredInviteHandler(peerAddr => {
+    streams.noteSetupEvent(peerAddr, { kind: 'invite-delivered' });
+  });
+
   // A peer said it is on its way in - re-joining, or answering the call in the
   // first place - ahead of the SDP offer that is the only other thing
   // announcing it, and by far the slowest. Host side only: the background sends
@@ -770,6 +903,7 @@ export function useInCalls() {
   // ===========================================================================
 
   let noAnswerSweep: ReturnType<typeof setInterval> | null = null;
+  let clockTick: ReturnType<typeof setInterval> | null = null;
   let setupTimer: ReturnType<typeof setTimeout> | null = null;
   let stopWatchingForFirstConnection: (() => void) | null = null;
 
@@ -778,6 +912,7 @@ export function useInCalls() {
       clearTimeout(setupTimer);
       setupTimer = null;
     }
+    setupDeadlineAt.value = null;
     stopWatchingForFirstConnection?.();
     stopWatchingForFirstConnection = null;
   }
@@ -797,6 +932,7 @@ export function useInCalls() {
     }
     const timeoutMs = isGroupHost ? GROUP_HOST_SETUP_TIMEOUT_MS : CALL_SETUP_TIMEOUT_MS;
 
+    setupDeadlineAt.value = Date.now() + timeoutMs;
     setupTimer = setTimeout(() => {
       setupTimer = null;
       console.warn(`[useInCalls] No peer connected within ${timeoutMs}ms; ending the call`);
@@ -835,6 +971,11 @@ export function useInCalls() {
       initializeWebRTCChannel();
     }
 
+    now.value = Date.now();
+    clockTick = setInterval(() => {
+      now.value = Date.now();
+    }, 1000);
+
     // Peers seeded as 'invited' who never answer are marked 'no-answer' so the
     // banner doesn't wait on them forever. Swept rather than timed out once:
     // each peer's deadline runs from when it entered the roster, not from this
@@ -865,6 +1006,7 @@ export function useInCalls() {
     unregisterFullEndCall();
     unregisterCallDeclinedHandler();
     unregisterUndeliveredInviteHandler();
+    unregisterDeliveredInviteHandler();
     unregisterRejoiningPeerHandler();
     unregisterRoleSwitchHandler();
     unregisterPeerLeftHandler();
@@ -874,6 +1016,10 @@ export function useInCalls() {
     if (noAnswerSweep !== null) {
       clearInterval(noAnswerSweep);
       noAnswerSweep = null;
+    }
+    if (clockTick !== null) {
+      clearInterval(clockTick);
+      clockTick = null;
     }
     clearSetupTimeout();
 
@@ -970,8 +1116,11 @@ export function useInCalls() {
     peerVideos,
     activePeerVideos,
     connectingPeers,
-    activeConnectingPeers,
-    waitingPeersCount,
+    callTiles,
+    closingInMs,
+    connectionJournal,
+    openConnectionDetails,
+    closeConnectionDetails,
     peerSharedStreams,
     canShareScreen,
     toggleMicStatus,

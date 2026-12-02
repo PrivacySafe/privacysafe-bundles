@@ -24,7 +24,6 @@ export const CONNECTION_STATUS_I18N_KEY: Record<ConnectionStatus, string> = {
   invited: 'call.text.participant_invited',
   initializing: 'call.text.participant_connecting',
   connecting: 'call.text.participant_connecting',
-  'exchanging-keys': 'call.text.participant_securing',
   establishing: 'call.text.participant_establishing',
   connected: 'call.text.stream_about_to_start',
   reconnecting: 'call.text.participant_reconnecting',
@@ -41,7 +40,6 @@ export const PRE_MEDIA_STATUSES: ReadonlySet<ConnectionStatus> = new Set([
   'invited',
   'initializing',
   'connecting',
-  'exchanging-keys',
   // A late "could not be reached" report must not overwrite a peer who is by
   // then already in the call: the report is about one lost copy of 'start', and
   // a repeat of it may well have got through.

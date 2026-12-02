@@ -24,6 +24,9 @@ import { sendSystemMessage, makeSystemEventPhantom, queueSyncPhantom } from '../
 import { makeDbRecordException } from '../../../utils/exceptions.ts';
 import { chatEntityId } from './sync-versions.ts';
 import { normalizeChatName } from './peer-input-checks.ts';
+import { makeLogger } from '../../../../shared-libs/logger.ts';
+
+const log = makeLogger('ChatRenaming');
 
 export async function chatRenaming({
   data,
@@ -141,7 +144,7 @@ export async function chatRenaming({
     // is taken only as a one-line string of a sane length.
     const name = normalizeChatName(chatSystemData.value?.name);
     if (name === undefined) {
-      await w3n.log('warning', `Rename of ${chat.chatId} by ${sender} has no valid name; ignoring it`);
+      log.warn(`Rename of ${chat.chatId} by ${sender} has no valid name; ignoring it`);
       return;
     }
     const updatedChat = await data.updateGroupChatRecord(chat.chatId, { name });

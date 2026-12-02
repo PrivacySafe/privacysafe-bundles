@@ -23,6 +23,9 @@ import { handleFileBehindStatus } from './handle-diff-sys-statuses/handle-file-b
 import { handleRecordConflictingStatus } from './handle-diff-sys-statuses/handle-record-conflicting-status.ts';
 import { handleGroupsConflictingStatus } from './handle-diff-sys-statuses/handle-groups-conflicting-status.ts';
 import { handleImageConflictingStatus } from './handle-diff-sys-statuses/handle-image-conflicting-status.ts';
+import { makeLogger } from '../../shared/logger.ts';
+
+const log = makeLogger('FileSyncStatus');
 
 export async function handleFileChangeSyncStatus(
   currentFileName: string,
@@ -99,7 +102,7 @@ export async function handleFileChangeSyncStatus(
       // no default
     }
   } catch (err) {
-    console.error(`🔥 Error handling ${currentFileName} file sync status. `, err);
+    log.error(`🔥 Error handling ${currentFileName} file sync status. `, err);
     throw err;
   }
 }

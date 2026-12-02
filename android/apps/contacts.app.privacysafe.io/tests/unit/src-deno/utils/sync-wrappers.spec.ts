@@ -262,7 +262,7 @@ describe('syncUpload', () => {
 
         expect(collector.names()).toEqual(['sync:start', 'sync:end']);
         expect(w3n.w3n.log)
-        .toHaveBeenCalledWith('warning', expect.stringContaining('stuck-path'));
+        .toHaveBeenCalledWith('warning', expect.stringContaining('stuck-path'), undefined);
       } finally {
         w3n.uninstall();
       }

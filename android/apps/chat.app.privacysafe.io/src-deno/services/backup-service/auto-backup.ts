@@ -229,7 +229,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
         files.push(file);
       } catch (err) {
         unreadable += 1;
-        await w3n.log('error', `Automatic backup ${name} cannot be read; it is skipped`, err);
+        log.error(`Automatic backup ${name} cannot be read; it is skipped`, err);
       }
     }
     return { files, unreadable };
@@ -255,7 +255,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
       });
       return true;
     } catch (err) {
-      await w3n.log('error', `First-run restore from automatic backups failed; it is tried again later`, err);
+      log.error(`First-run restore from automatic backups failed; it is tried again later`, err);
       return false;
     }
   }
@@ -345,7 +345,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
             + new Date(file.writtenAt).toISOString(),
         );
       } catch (err) {
-        await w3n.log('error', `Could not remove the automatic backup of ${file.deviceId}`, err);
+        log.error(`Could not remove the automatic backup of ${file.deviceId}`, err);
       }
     }
   }
@@ -380,13 +380,11 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
         result = 'written';
       } catch (err) {
         const retrySoon = isConcurrentWriteConflict(err) && (quickRetries < MAX_QUICK_RETRIES);
-        await w3n.log(
-          retrySoon ? 'warning' : 'error',
-          retrySoon
-            ? `Automatic backup met another device writing the storage at the same moment; retrying shortly`
-            : `Automatic backup failed; it is tried again later`,
-          err,
-        );
+        if (retrySoon) {
+          log.warn(`Automatic backup met another device writing the storage at the same moment; retrying shortly`, err);
+        } else {
+          log.error(`Automatic backup failed; it is tried again later`, err);
+        }
         await updateState(s => {
           s.lastError = { at, message: errorMessage(err) };
         });
@@ -411,7 +409,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
           s.lastGcAt = at;
         });
       } catch (err) {
-        await w3n.log('error', `Removal of dead devices' automatic backups failed`, err);
+        log.error(`Removal of dead devices' automatic backups failed`, err);
       }
     }
     return result;
@@ -424,7 +422,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
   function schedulePass(delay: number, force = false): void {
     const timer = setTimeout(() => {
       timers = timers.filter(t => t !== timer);
-      runPass({ force }).catch(err => w3n.log('error', `Automatic backup pass failed`, err));
+      runPass({ force }).catch(err => log.error(`Automatic backup pass failed`, err));
     }, delay);
     timers.push(timer);
   }
@@ -436,7 +434,7 @@ export function autoBackupService(deps: AutoBackupDeps): AutoBackupSrv {
         + Math.floor(Math.random() * FIRST_PASS_JITTER_MILLIS),
     );
     interval = setInterval(() => {
-      runPass().catch(err => w3n.log('error', `Automatic backup pass failed`, err));
+      runPass().catch(err => log.error(`Automatic backup pass failed`, err));
     }, AUTO_BACKUP_CHECK_MILLIS);
   }
 

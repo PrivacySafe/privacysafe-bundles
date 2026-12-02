@@ -52,6 +52,10 @@
     font-weight: 500;
     color: var(--color-text-control-primary-default);
     transform: none;
+    // The avatar inside layers its own parts with z-index. Kept to itself,
+    // or those parts rise above whatever a tile lays over the placeholder -
+    // the connection steps ended up behind the avatar they were meant to cover.
+    isolation: isolate;
 
     span {
       display: block;

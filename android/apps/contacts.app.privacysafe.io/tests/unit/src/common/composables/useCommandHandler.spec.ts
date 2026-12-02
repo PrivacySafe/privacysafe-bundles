@@ -227,7 +227,7 @@ describe('useCommandHandler', () => {
       await handler.start();
 
       expect(router.currentRoute.value.name).toBe('contacts');
-      expect(platform.w3n.log).toHaveBeenCalledWith('error', expect.stringContaining('open contact'));
+      expect(platform.w3n.log).toHaveBeenCalledWith('error', expect.stringContaining('open contact'), undefined);
       app.unmount();
     });
 

@@ -32,6 +32,9 @@ import {
   queryResultToPerson,
   textOrUndefined,
 } from './contact-row-mapping.ts';
+import { makeLogger } from '../../shared-libs/logger.ts';
+
+const log = makeLogger('ContactsDb');
 
 // Re-exported for existing importers; the implementations live in the pure,
 // sqlite-runtime-free contact-row-mapping module.
@@ -434,7 +437,7 @@ export async function contactDb(
           withoutSaveToFile: withoutSaveToFile && i !== rows.length - 1,
         });
       } catch (err) {
-        await w3n.log('error', `Contact ${String(rows[i]?.id)} could not be written back to the table`, err);
+        log.error(`Contact ${String(rows[i]?.id)} could not be written back to the table`, err);
       }
     }
 

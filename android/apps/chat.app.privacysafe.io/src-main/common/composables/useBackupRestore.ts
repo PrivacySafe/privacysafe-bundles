@@ -152,7 +152,7 @@ export function useBackupRestore() {
   const notifications = inject<NotificationsPlugin>(NOTIFICATIONS_KEY);
   const $createNotice: NotificationsPlugin['$createNotice'] = notifications?.$createNotice
     ?? (params => {
-      w3n.log('info', `Notice with no window to show it: ${String(params.content)}`);
+      log.info(`Notice with no window to show it: ${String(params.content)}`);
     });
 
   const appStore = useAppStore();
@@ -178,7 +178,7 @@ export function useBackupRestore() {
         { filters: [{ name: t('backup.zipFilterName'), extensions: ['zip'] }] },
       );
     } catch (err) {
-      await w3n.log('info', 'Could not open the file dialog to pick a backup archive', err);
+      log.info('Could not open the file dialog to pick a backup archive', err);
       return null;
     }
 
@@ -224,7 +224,7 @@ export function useBackupRestore() {
    */
   async function askBackupPassphrase(): Promise<{ passphrase?: string } | undefined> {
     if (!isSubtleCryptoAvailable()) {
-      await w3n.log('info', 'Backups cannot be encrypted in this runtime');
+      log.info('Backups cannot be encrypted in this runtime');
       return {};
     }
 
@@ -435,7 +435,7 @@ export function useBackupRestore() {
         );
       } catch (err) {
         // One file that cannot be written costs that file, not the restore.
-        await w3n.log('error', `Could not store the archived file ${blobName}`, err);
+        log.error(`Could not store the archived file ${blobName}`, err);
       }
       processed += 1;
     }
@@ -447,7 +447,7 @@ export function useBackupRestore() {
           [...files].map(([path, bytes]) => ({ path, bytes })),
         );
       } catch (err) {
-        await w3n.log('error', `Could not store the archived folder ${blobName}`, err);
+        log.error(`Could not store the archived folder ${blobName}`, err);
       }
       processed += 1;
     }
@@ -553,7 +553,7 @@ export function useBackupRestore() {
       onRestoreProgress(null);
       return !!outcome?.restored;
     } catch (err) {
-      await w3n.log('error', 'Restoring a backup failed', err);
+      log.error('Restoring a backup failed', err);
       // A restore that failed must not leave the bytes it wrote behind: the
       // records that would have pointed at them are not there.
       for (const id of Object.values(stored)) {
@@ -617,7 +617,7 @@ export function useBackupRestore() {
     try {
       opened = await openPickedArchive(fileBytes);
     } catch (err) {
-      await w3n.log('error', 'Reading the backup archive failed', err);
+      log.error('Reading the backup archive failed', err);
       reportArchiveError('corrupted_archive');
       return false;
     }
@@ -633,7 +633,7 @@ export function useBackupRestore() {
       if (err instanceof BackupArchiveFailure) {
         reportArchiveError(err.reason);
       } else {
-        await w3n.log('error', 'Reading the backup archive failed', err);
+        log.error('Reading the backup archive failed', err);
         reportArchiveError('corrupted_archive');
       }
       return false;
@@ -649,7 +649,7 @@ export function useBackupRestore() {
       ]);
       preview = { merge, replace };
     } catch (err) {
-      await w3n.log('error', 'Could not preview what a restore would do', err);
+      log.error('Could not preview what a restore would do', err);
       reportArchiveError('unreadable_records');
       return false;
     }
@@ -706,7 +706,7 @@ export function useBackupRestore() {
       });
       return true;
     } catch (err) {
-      await w3n.log('error', 'Restoring from automatic backups failed', err);
+      log.error('Restoring from automatic backups failed', err);
       $createNotice({ type: 'error', content: t('autoBackup.restore.error'), duration: 4000 });
       return false;
     }

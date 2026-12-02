@@ -139,9 +139,7 @@ try {
     try {
       await startupStage(`maintenance:${name}`, pass, 30000);
     } catch (err) {
-      log.error(`start-up maintenance pass '${name}' failed:`, err);
-      await w3n.log(
-        'error',
+      log.error(
         `Start-up maintenance pass '${name}' failed; the component continues without it.`,
         err,
       );
@@ -211,16 +209,15 @@ try {
         return;
       }
       await chatsSrv.requestResyncForStuckOrphans().catch(err =>
-        w3n.log('error', `Resync pass for stuck orphans failed`, err),
+        log.error(`Resync pass for stuck orphans failed`, err),
       );
       // Whole chats this device does not have: the ones orphans wait for, and
       // all of them if the first-run ask below did not get out.
       await chatsSrv.requestChatsResyncAtStartup().catch(err =>
-        w3n.log('error', `Chats resync pass failed`, err),
+        log.error(`Chats resync pass failed`, err),
       );
     } catch (err) {
-      log.error(`scheduleResyncPass error:`, err);
-      w3n.log('error', `scheduleResyncPass error`, err).catch(() => {});
+      log.error(`scheduleResyncPass error`, err);
     }
   }, delayMillis);
   scheduleResyncPass(RESYNC_PASS_DELAY_MILLIS);
@@ -235,7 +232,7 @@ try {
   // shared inbox could tell it (see chat-service/utils/chat-resync.ts). The ask
   // goes into the phantom journal, which yields to a call on its own.
   chatsSrv.requestInitialChatsSnapshot().catch(err =>
-    w3n.log('error', `First-run ask for all chats failed`, err).catch(() => {}),
+    log.error(`First-run ask for all chats failed`, err),
   );
 
   // Two copies of the app on one data folder share this device's identity, and
@@ -271,8 +268,7 @@ try {
   // Which stage it died at, in a line of its own: the exception below carries
   // a message, not a place, and the two are rarely the same question.
   log.error(`start-up failed at stage '${currentStageName()}'; closing the component`);
-  w3n.log(
-    'error',
+  log.error(
     `Error in a startup of instance with main services for chat. Can't proceed, and will close the whole component.`,
     err,
   );
@@ -286,5 +282,5 @@ try {
 }
 
 ensureDefaultAnonSenderMaxMsgSize(MAX_ATTACHMENT_SIZE).catch(err => {
-  w3n.log('error', `Fail in checking and setting anonymous sender max message size`, err);
+  log.error(`Fail in checking and setting anonymous sender max message size`, err);
 });

@@ -32,12 +32,19 @@ import i18n from '@/common/i18n';
 import { piniaRouter } from '@/common/plugins/pinia-router';
 import { router } from './routes';
 import { initializeServices } from '@/common/services/service-provider';
+import { initDebugLogging, makeLogger } from '@shared/logger';
 
 import '@v1nt1248/3nclient-lib/variables.css';
 import '@v1nt1248/3nclient-lib/style.css';
 import '@/assets/styles/main.css';
 
 import App from '@/mobile/pages/app.vue';
+
+const log = makeLogger('Main');
+
+// The diagnostic switch is read through the shell, not through the service, so
+// it does not wait for the service to connect.
+void initDebugLogging();
 
 initializeServices()
   .then(() => {
@@ -68,4 +75,4 @@ initializeServices()
       .use(router)
       .mount('#mobile');
   })
-  .catch(err => console.error('🔥 ERROR CREATE APP. ', err));
+  .catch(err => log.error('🔥 ERROR CREATE APP. ', err));

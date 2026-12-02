@@ -25,6 +25,9 @@
   import { useGroup } from '@/common/composables/use-group';
   import { removeWhitespaceInString } from '@shared/utils/remove-whitespace-in-string.ts';
   import ConfirmationDialog from '@/common/components/dialogs/confirmation-dialog.vue';
+  import { makeLogger } from '@shared/logger';
+
+  const log = makeLogger('GroupPage');
 
   const route = useRoute();
   const router = useRouter();
@@ -73,7 +76,7 @@
       });
       await backToList();
     } catch (err) {
-      console.error(`Error saving group ${groupData.value!.id || '(new)'}. `, err);
+      log.error(`Error saving group ${groupData.value!.id || '(new)'}. `, err);
       $createNotice({
         type: 'error',
         content: t('list.notifications.error.saving', { entity: 'group', name: groupData.value!.name }),
@@ -116,7 +119,7 @@
 
         await backToList(true);
       } catch (err) {
-        console.error(`Error deleting group ${groupData.value!.id}. `, err);
+        log.error(`Error deleting group ${groupData.value!.id}. `, err);
         $createNotice({
           type: 'error',
           content: t('list.notifications.error.deleting', { entity: 'group', name: groupData.value!.name }),

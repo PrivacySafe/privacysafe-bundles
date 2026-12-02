@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue';
+  import { useI18n } from 'vue-i18n';
   import { getAppStatus } from '@/common/utils/app-tags';
 
   const props = withDefaults(
@@ -12,11 +13,7 @@
     },
   );
 
-  const statusLabels = {
-    stable: 'Stable',
-    beta: 'Beta',
-    nightly: 'Nightly',
-  };
+  const { t } = useI18n();
   const status = computed(() => getAppStatus(props.tags));
   const fontSizeCss = computed(() => `${props.fontSize}px`);
 </script>
@@ -26,7 +23,7 @@
     v-if="status"
     :class="[$style.status, $style[status]]"
   >
-    {{ statusLabels[status] }}
+    {{ t(`app.channel.${status}`) }}
   </span>
 </template>
 
