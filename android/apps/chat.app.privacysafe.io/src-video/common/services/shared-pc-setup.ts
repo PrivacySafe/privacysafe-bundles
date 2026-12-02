@@ -24,7 +24,8 @@
  * - onicecandidate → forward to signaling channel
  * - onconnectionstatechange → ICE restart on 'disconnected', grace period,
  *   quality monitor on 'connected'
- * - oniceconnectionstatechange → diagnostic logging
+ * - ICE diagnostics (gathering, server errors, connectivity checks) through
+ *   ice-diagnostics.ts, into the log file
  *
  * The caller still owns onnegotiationneeded, ontrack, and ondatachannel
  * because those differ significantly between client and host.
@@ -35,10 +36,17 @@ import {
   mapConnectionState,
   attemptIceRestartWithRecovery,
   startQualityMonitor,
-  logSelectedCandidatePair,
-  describeIceCandidate,
   createDisconnectGraceTimer,
 } from './webrtc-utils';
+import { attachIceDiagnostics, type IceProgressEvent } from './ice-diagnostics';
+import { makeLogger } from '@shared/logger';
+
+/**
+ * The decisions taken on connection-state changes, in the log file: a call
+ * that never connects ends in these lines, and the console they used to go to
+ * leaves with the call window.
+ */
+const log = makeLogger('PeerConn');
 
 /**
  * Options for setting up the shared RTCPeerConnection event handlers.
@@ -85,6 +93,12 @@ export interface PcSetupOptions {
    * attemptIceRestartWithRecovery).
    */
   strandedOfferAgeMillis?: () => number | null;
+  /**
+   * Optional: structured ICE progress (gathering, server errors, connectivity
+   * checks, selected pair, failure). The diagnostics log them regardless; this
+   * is the hook for a "connecting, and here is what is being tried" indicator.
+   */
+  onIceProgress?: (e: IceProgressEvent) => void;
 }
 
 /**
@@ -93,8 +107,13 @@ export interface PcSetupOptions {
 export interface PcSetupResult {
   /** The disconnect grace timer. Call clear() during cleanup. */
   disconnectGraceTimer: ReturnType<typeof createDisconnectGraceTimer>;
-  /** Stops the quality monitor interval if one was started. Call during cleanup. */
+  /**
+   * Stops the quality monitor interval if one was started, and the ICE
+   * diagnostics. Call during cleanup.
+   */
   stopQualityMonitor: () => void;
+  /** Candidates received from the peer, for the ICE diagnostics. */
+  noteRemoteCandidates: (list: readonly RTCIceCandidateInit[]) => void;
 }
 
 /**
@@ -116,8 +135,10 @@ export function setupPeerConnection(
 ): PcSetupResult {
   const {
     label, onIceCandidate, onConnectionStateChange, onGraceTimeout, onDataChannel,
-    onRequestRenegotiate, onIceGatheringComplete, strandedOfferAgeMillis,
+    onRequestRenegotiate, onIceGatheringComplete, strandedOfferAgeMillis, onIceProgress,
   } = opts;
+
+  const iceDiagnostics = attachIceDiagnostics(pc, label, onIceProgress);
 
   const disconnectGraceTimer = createDisconnectGraceTimer();
   let stopQualityMonitor: () => void = () => {};
@@ -126,12 +147,12 @@ export function setupPeerConnection(
 
   // Handle ICE candidates - forward to the signaling channel.
   pc.onicecandidate = event => {
+    // Logged by the ICE diagnostics (per candidate at debug, a summary at the
+    // end of gathering).
     if (event.candidate) {
-      console.log(`[${label}] Local ICE candidate: ${describeIceCandidate(event.candidate)}`);
       onIceCandidate(event.candidate);
     } else {
       // End of gathering: the reliable moment to flush a candidate batch.
-      console.log(`[${label}] ICE gathering complete`);
       onIceGatheringComplete?.();
     }
   };
@@ -145,12 +166,12 @@ export function setupPeerConnection(
   // healthy calls on brief network blips (e.g. a STUN binding timeout
   // while starting a screen share).
   pc.onconnectionstatechange = () => {
+    // The state itself is logged by the ICE diagnostics.
     const rawState = pc.connectionState;
-    console.log(`[${label}] Connection state: ${rawState}`);
 
     if (rawState === 'disconnected') {
       if (hadConnected) {
-        console.warn(`[${label}] Connection reported 'disconnected', attempting ICE restart`);
+        log.warn(`${label}: connection reported 'disconnected', attempting ICE restart`);
         attemptIceRestartWithRecovery(pc, label, onRequestRenegotiate, strandedOfferAgeMillis);
       } else {
         // A connection that never completed DTLS (ICE may pass — the peer
@@ -160,8 +181,8 @@ export function setupPeerConnection(
         // signaling in 'have-local-offer', where an impolite host then
         // ignores the peer's fresh recovery offers as collisions. Recovery
         // of a never-connected link is that fresh offer, so just wait.
-        console.warn(
-          `[${label}] Connection reported 'disconnected' before ever connecting — ` +
+        log.warn(
+          `${label}: connection reported 'disconnected' before ever connecting — ` +
             `waiting for a fresh offer instead of ICE restart`,
         );
       }
@@ -173,7 +194,7 @@ export function setupPeerConnection(
           pc.connectionState === 'disconnected' ||
           pc.connectionState === 'failed'
         ) {
-          console.warn(`[${label}] Connection did not recover within grace period, reporting failed`);
+          log.warn(`${label}: connection did not recover within grace period, reporting failed`);
           onGraceTimeout();
         }
       });
@@ -189,24 +210,17 @@ export function setupPeerConnection(
     onConnectionStateChange(state);
 
     if (rawState === 'failed') {
-      console.warn(`[${label}] Connection lost`);
+      log.warn(`${label}: connection lost`);
     }
 
-    // Diagnostic: log which ICE candidate pair (local path/relay) is
-    // actually in use once the connection is established.
+    // The candidate pair in use is logged by the ICE diagnostics.
     if (rawState === 'connected') {
       hadConnected = true;
-      void logSelectedCandidatePair(pc, label);
       // Clean up any previous quality monitor before starting a new one
       // to prevent interval leaks on reconnect (disconnected → connected).
       stopQualityMonitor();
       stopQualityMonitor = startQualityMonitor(pc, label);
     }
-  };
-
-  // Handle ICE connection state (diagnostic logging only).
-  pc.oniceconnectionstatechange = () => {
-    console.log(`[${label}] ICE connection state: ${pc.iceConnectionState}`);
   };
 
   // Handle data channels from the remote peer (client-side only).
@@ -219,6 +233,8 @@ export function setupPeerConnection(
     stopQualityMonitor: () => {
       stopQualityMonitor();
       disconnectGraceTimer.clear();
+      iceDiagnostics.stop();
     },
+    noteRemoteCandidates: iceDiagnostics.noteRemoteCandidates,
   };
 }

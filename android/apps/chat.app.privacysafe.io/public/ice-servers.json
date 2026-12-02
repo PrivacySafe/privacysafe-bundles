@@ -4,7 +4,7 @@
       "urls": ["stun:45.62.207.107:443"]
     },
     {
-      "urls": ["turns:45.62.207.107:443"],
+      "urls": ["turn:45.62.207.107:3000"],
       "username": "chat-app",
       "credential": "WLIvWVDTrxHpy78GknE6tNsNiqjNNFU5mN4qSUU"
     }

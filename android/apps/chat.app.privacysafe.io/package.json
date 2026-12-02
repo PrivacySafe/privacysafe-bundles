@@ -1,6 +1,6 @@
 {
   "name": "chat.app.privacysafe.io",
-  "version": "0.12.48",
+  "version": "0.12.50",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
@@ -20,6 +20,7 @@
     "test:chats-resync": "deno test -A --no-check ci/chats-resync.test.ts",
     "test:auto-backup": "deno test -A --no-check ci/auto-backup.test.ts",
     "test:zip-size-guard": "deno test -A --no-check ci/zip-size-guard.test.ts",
+    "test:ice-diagnostics": "deno test -A --no-check ci/ice-diagnostics.test.ts",
     "test:chat-ids": "deno test -A --no-check ci/chat-ids.test.ts",
     "test:deno-bundle-apis": "deno test -A --no-check ci/deno-bundle-web-apis.test.ts",
     "test:connectivity-status": "deno test -A --no-check ci/connectivity-status.test.ts",

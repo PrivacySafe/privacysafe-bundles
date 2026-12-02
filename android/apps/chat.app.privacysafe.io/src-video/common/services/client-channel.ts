@@ -1236,7 +1236,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
       try {
         await pc.addIceCandidate(candidate);
       } catch (err) {
-        console.error(`[Client ${ownAddr}] Failed to add buffered ICE candidate:`, err);
+        log.warn(`Failed to add buffered ICE candidate from the host`, err);
       }
     }
     pendingCandidates.length = 0;
@@ -1438,7 +1438,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     try {
       await peerConnection.addIceCandidate(candidate);
     } catch (err) {
-      console.error(`[Client ${ownAddr}] Failed to add ICE candidate:`, err);
+      log.warn(`Failed to add ICE candidate from the host`, err);
     }
   }
 
@@ -2004,6 +2004,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
         });
         break;
       case 'candidate':
+        pcSetup?.noteRemoteCandidates([signal.data as RTCIceCandidateInit]);
         applyCandidate(signal.data as RTCIceCandidateInit).catch(err => {
           console.error(`[Client ${ownAddr}] Unhandled error in applyCandidate:`, err);
         });
@@ -2013,7 +2014,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
         // buffers into pendingCandidates while there is no remote description
         // and catches per-item errors, so one bad item cannot kill the rest.
         const batch = (signal.data as CandidatesBatchPayload)?.candidates ?? [];
-        console.log(`[Client ${ownAddr}] Received batch of ${batch.length} ICE candidate(s)`);
+        pcSetup?.noteRemoteCandidates(batch);
         (async () => {
           for (const c of batch) {
             await applyCandidate(c);

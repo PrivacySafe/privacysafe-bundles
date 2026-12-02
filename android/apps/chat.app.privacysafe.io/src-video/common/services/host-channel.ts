@@ -72,6 +72,7 @@ import { createStreamInfoBatcher, type StreamInfoBatcher } from './signaling-cha
 import { toCanonicalAddress } from '@shared/address-utils';
 import { createDepartureGate } from '@shared/departure-gate';
 import { makeLogger } from '@shared/logger';
+import { logRemoteCandidates } from './ice-diagnostics';
 import {
   buildScreenAddr,
   createProxyStreamForScreen,
@@ -3086,6 +3087,19 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
    * candidates directly only produces errors and (previously) led to them
    * being re-sent over ASMail, adding latency and inbox clutter.
    */
+  /**
+   * Counts candidates from a client for the ICE diagnostics of its pc - or,
+   * when they overtook the offer and there is no pc yet, logs them on their own.
+   */
+  function noteRemoteCandidatesFrom(clientAddr: string, list: readonly RTCIceCandidateInit[]): void {
+    const setup = pcSetups.get(clientAddr);
+    if (setup) {
+      setup.noteRemoteCandidates(list);
+    } else {
+      logRemoteCandidates(`Host -> Client ${clientAddr}`, list);
+    }
+  }
+
   async function handleClientCandidate(clientAddr: string, candidate: RTCIceCandidateInit): Promise<void> {
     if (isClosed) {
       return;
@@ -3118,7 +3132,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     try {
       await clientConn.peerConnection.addIceCandidate(candidate);
     } catch (err) {
-      console.error(`[Host] Failed to add ICE candidate from ${clientAddr}:`, err);
+      log.warn(`Failed to add ICE candidate from ${clientAddr}`, err);
     }
   }
 
@@ -3137,7 +3151,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
       try {
         await clientConn.peerConnection.addIceCandidate(candidate);
       } catch (err) {
-        console.error(`[Host] Failed to add buffered ICE candidate from ${clientConn.clientAddr}:`, err);
+        log.warn(`Failed to add buffered ICE candidate from ${clientConn.clientAddr}`, err);
       }
     }
   }
@@ -3870,7 +3884,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
         // covers both pre-offer buffers (earlyClientCandidates, per-connection
         // pendingCandidates) and catches per-item errors.
         const batch = (signal.data as CandidatesBatchPayload)?.candidates ?? [];
-        console.log(`[Host] Received batch of ${batch.length} ICE candidate(s) from ${clientAddr}`);
+        noteRemoteCandidatesFrom(clientAddr, batch);
         (async () => {
           for (const c of batch) {
             await handleClientCandidate(clientAddr, c);
@@ -3881,6 +3895,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
         break;
       }
       case 'candidate':
+        noteRemoteCandidatesFrom(clientAddr, [signal.data as RTCIceCandidateInit]);
         handleClientCandidate(clientAddr, signal.data as RTCIceCandidateInit).catch(err => {
           console.error(`[Host] Unhandled error in handleClientCandidate for ${clientAddr}:`, err);
         });

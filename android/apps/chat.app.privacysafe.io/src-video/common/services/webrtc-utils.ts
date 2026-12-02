@@ -24,6 +24,7 @@ import type { ConnectionStatus } from '@video/common/types/peer.types';
 import type { VideoQualityConfig } from '@video/common/types/star.types';
 import { getSimulcastLayerFor, SCREEN_SHARE_QUALITY } from './star-constants';
 import { makeLogger } from '@shared/logger';
+import { maskIpForLog } from './ice-diagnostics-core';
 
 /**
  * Quality counters, in the log that outlives the call window.
@@ -714,98 +715,13 @@ export function startQualityMonitor(
 // Diagnostic Logging
 // =============================================================================
 
-/**
- * Diagnostic helper: logs the currently selected (nominated) ICE candidate
- * pair for a peer connection via getStats().
- */
-export async function logSelectedCandidatePair(pc: RTCPeerConnection, label: string): Promise<void> {
-  try {
-    const stats = await pc.getStats();
-    let pairStats: RTCIceCandidatePairStats | undefined;
-
-    stats.forEach(report => {
-      if (report.type === 'transport') {
-        const transportReport = report as RTCTransportStats;
-        if (transportReport.selectedCandidatePairId) {
-          const pair = stats.get(transportReport.selectedCandidatePairId);
-          if (pair) {
-            pairStats = pair as RTCIceCandidatePairStats;
-          }
-        }
-      }
-    });
-
-    if (!pairStats) {
-      stats.forEach(report => {
-        if (report.type === 'candidate-pair') {
-          const pair = report as RTCIceCandidatePairStats;
-          if (pair.state === 'succeeded' && pair.nominated) {
-            pairStats = pair;
-          }
-        }
-      });
-    }
-
-    if (!pairStats) {
-      console.log(`[ICE Stats] ${label}: no succeeded/nominated candidate pair found yet`);
-      return;
-    }
-
-    const localCandidate = pairStats.localCandidateId ? stats.get(pairStats.localCandidateId) : undefined;
-    const remoteCandidate = pairStats.remoteCandidateId ? stats.get(pairStats.remoteCandidateId) : undefined;
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const describeCandidate = (c: any): string => {
-      if (!c) {
-        return 'unknown';
-      }
-      const addr = maskIpForLog(c.address ?? c.ip);
-      const parts = [
-        `type=${c.candidateType ?? '?'}`,
-        `addr=${addr}`,
-        `port=${c.port ?? '?'}`,
-        `proto=${c.protocol ?? '?'}`,
-      ];
-      if (c.url) {
-        parts.push(`server=${c.url}`);
-      }
-      if (c.relayProtocol) {
-        parts.push(`relayProto=${c.relayProtocol}`);
-      }
-      return parts.join(' ');
-    };
-
-    console.log(
-      `[ICE Stats] ${label}: local(${describeCandidate(localCandidate)}) <-> remote(${describeCandidate(remoteCandidate)})`,
-    );
-  } catch (err) {
-    console.warn(`[ICE Stats] ${label}: failed to read getStats()`, err);
-  }
-}
+// maskIpForLog lives with the rest of the ICE diagnostics (pure, spec-tested);
+// re-exported because callers have always taken it from here.
+export { maskIpForLog };
 
 /**
  * Diagnostic helper: describes a locally-gathered ICE candidate.
  */
-/**
- * An IP address with its host part hidden, for logs: enough to tell a private
- * network from a public one or a relay, not enough to locate the user - logs
- * get attached to bug reports and leave the device.
- */
-export function maskIpForLog(addr: unknown): string {
-  if ((typeof addr !== 'string') || !addr) {
-    return 'unknown';
-  }
-  if (addr.endsWith('.local')) {
-    return 'mdns';
-  }
-  const v4 = addr.split('.');
-  if (v4.length === 4) {
-    return `${v4[0]}.${v4[1]}.x.x`;
-  }
-  const v6 = addr.split(':');
-  return (v6.length > 2) ? `${v6[0]}:${v6[1]}::x` : 'x';
-}
-
 export function describeIceCandidate(candidate: RTCIceCandidate): string {
   const type = candidate.type ?? 'unknown';
   const origin = type === 'srflx' ? 'STUN' : type === 'relay' ? 'TURN' : type === 'host' ? 'local' : 'unknown';
