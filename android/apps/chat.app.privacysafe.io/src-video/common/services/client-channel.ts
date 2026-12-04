@@ -33,6 +33,7 @@
  */
 
 import type {
+  AnswerAppliedPayload,
   AnswerSignalPayload,
   CandidatesBatchPayload,
   ClientWebRTCChannel,
@@ -56,6 +57,7 @@ import {
   applyAnswerWithRecovery,
   audioEnergyGrowth,
   logTrackMuteState,
+  isCandidateOfAnotherPc,
   parseSdpOrigin,
   MAX_RECREATE_COUNT,
   SUPERSEDED_REOFFER_MIN_INTERVAL_MILLIS,
@@ -189,6 +191,21 @@ const HOST_SILENCE_CHECK_MS = 15_000;
 // the user to notice.
 const HOST_NEVER_HEARD_END_MS = 5 * 60_000;
 
+// A signal of the host that took this long to arrive means the host's answer
+// will too, and ICE on the host's side gives up after some 15s without a
+// response: from here on the host is asked to hold its checks until its answer
+// is applied (see OfferSignalPayload.holdIceForAnswer). Well under those 15s,
+// since the answer is the largest message there is and the slowest to arrive;
+// well over what a healthy path takes (3-5s), and over any plausible
+// difference between two machines' clocks.
+const SLOW_HOST_SIGNAL_MS = 8_000;
+// How long one late signal is remembered. A path does not get better from one
+// message to the next, and asking for a hold on a path that has recovered
+// costs one small message; not asking on one that has not costs the call.
+const SLOW_HOST_SIGNAL_MEMORY_MS = 5 * 60_000;
+// Second copy of 'answer-applied' (see reportAnswerApplied).
+const ANSWER_APPLIED_REPEAT_MS = 4_000;
+
 /**
  * Creates a client-side WebRTC channel.
  *
@@ -273,6 +290,16 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
 
   // Buffer for ICE candidates that arrive before remote description is set
   const pendingCandidates: RTCIceCandidateInit[] = [];
+
+  // Candidates of another host connection left out of the current pc.
+  let foreignCandidates = 0;
+
+  // Until when the host's signals count as arriving late (see
+  // noteHostSignalDelay). Seeded by what the background saw before this
+  // channel existed.
+  let hostSignalsLateUntil = ((params.initialHostSignalDelayMs ?? 0) >= SLOW_HOST_SIGNAL_MS)
+    ? (Date.now() + SLOW_HOST_SIGNAL_MEMORY_MS)
+    : 0;
 
   // Track screen share senders for cleanup
   const screenTrackSenders = new Set<RTCRtpSender>();
@@ -663,7 +690,62 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
   /** The offer as it goes on the wire: the SDP plus the slots it declares. */
   function offerPayloadOf(description: RTCSessionDescriptionInit): OfferSignalPayload {
     const slots = collectRelaySlotDeclarations();
-    return { ...description, ...(slots.length > 0 ? { relaySlots: slots } : {}) };
+    return {
+      ...description,
+      ...(slots.length > 0 ? { relaySlots: slots } : {}),
+      ...(hostSignalsArriveLate() ? { holdIceForAnswer: true } : {}),
+    };
+  }
+
+  /**
+   * Notes how long a signal of the host took to get here, by the stamp the
+   * host put on it. Only while there is no connection: after that signals ride
+   * the data channel, and what they take says nothing about ASMail.
+   *
+   * The two clocks are different machines', so this is a coarse reading, and
+   * is used as one: against a threshold of many seconds.
+   */
+  function noteHostSignalDelay(msgTs: number | undefined): void {
+    if ((msgTs === undefined) || (peerConnection?.connectionState === 'connected')) {
+      return;
+    }
+    const delayMs = Date.now() - msgTs;
+    if (delayMs >= SLOW_HOST_SIGNAL_MS) {
+      if (hostSignalsLateUntil <= Date.now()) {
+        console.log(
+          `[Client ${ownAddr}] A signal of the host took ${delayMs}ms to arrive; `
+            + `offers will ask the host to hold ICE until its answer is applied`,
+        );
+      }
+      hostSignalsLateUntil = Date.now() + SLOW_HOST_SIGNAL_MEMORY_MS;
+    }
+  }
+
+  /** Whether the host's signals have lately been reaching us too late for ICE. */
+  function hostSignalsArriveLate(): boolean {
+    return hostSignalsLateUntil > Date.now();
+  }
+
+  /**
+   * Tells the host its answer is applied here, so it may start the checks it
+   * was asked to hold. Said twice: this is one small unconfirmed message, and
+   * a host that never gets it waits out its own limit before it starts.
+   */
+  function reportAnswerApplied(answerSdp: string | undefined): void {
+    const pc = peerConnection;
+    const payload: AnswerAppliedPayload = {
+      answerOf: parseSdpOrigin(answerSdp)?.sessionId,
+    };
+    const send = (): void => {
+      if (isClosed || (peerConnection !== pc) || (pc?.connectionState === 'connected')) {
+        return;
+      }
+      signalingChannel.sendSignal('answer-applied', payload).catch(err => {
+        console.error(`[Client ${ownAddr}] Failed to report the answer applied:`, err);
+      });
+    };
+    send();
+    setTimeout(send, ANSWER_APPLIED_REPEAT_MS);
   }
 
   /**
@@ -1259,6 +1341,10 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     }
     console.log(`[Client ${ownAddr}] Flushing ${pendingCandidates.length} buffered ICE candidates`);
     for (const candidate of pendingCandidates) {
+      if (isCandidateOfAnotherPc(candidate, pc.remoteDescription.sdp)) {
+        noteForeignCandidate();
+        continue;
+      }
       try {
         await pc.addIceCandidate(candidate);
       } catch (err) {
@@ -1360,6 +1446,14 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     // Flush buffered ICE candidates now that remote description is set
     await flushPendingCandidates();
 
+    // Said only of an answer that is in fact in place: the recovery above may
+    // have rolled back, or replaced the pc, instead of applying it.
+    const appliedAnswer = parseSdpOrigin(peerConnection?.currentRemoteDescription?.sdp);
+    if ((answer as AnswerSignalPayload).awaitsApplied && appliedAnswer
+      && (appliedAnswer.sessionId === parseSdpOrigin(answer.sdp)?.sessionId)) {
+      reportAnswerApplied(answer.sdp);
+    }
+
     // The answer states which reserved m-lines the host took up as a sender.
     reviewRelaySlots();
   }
@@ -1449,6 +1543,21 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
   }
 
   /**
+   * A candidate of a host connection other than the one we are paired with was
+   * left out (see isCandidateOfAnotherPc). Logged once per connection of ours:
+   * they come in batches, and the count is what matters.
+   */
+  function noteForeignCandidate(): void {
+    foreignCandidates += 1;
+    if (foreignCandidates === 1) {
+      log.info(
+        `Leaving out candidates of a host connection other than the one answered from `
+          + `(a previous one, delivered late)`,
+      );
+    }
+  }
+
+  /**
    * Applies ICE candidate received from the Host.
    * If remote description is not yet set, buffers the candidate for later.
    */
@@ -1459,6 +1568,10 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
 
     if (!peerConnection.remoteDescription) {
       pendingCandidates.push(candidate);
+      return;
+    }
+    if (isCandidateOfAnotherPc(candidate, peerConnection.remoteDescription.sdp)) {
+      noteForeignCandidate();
       return;
     }
 
@@ -2008,6 +2121,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     // Any signal from the host is a sign of life for the silence watchdog,
     // whichever transport (ASMail or DC) it rode in on.
     noteHostActivity();
+    noteHostSignalDelay(signal.msgTs);
 
     switch (signal.type) {
       // Offers and answers go through one serial queue: an ASMail batch can

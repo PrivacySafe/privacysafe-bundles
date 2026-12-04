@@ -19,15 +19,17 @@ import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
-import { NOTIFICATIONS_KEY, NotificationsPlugin } from '@v1nt1248/3nclient-lib/plugins';
-import type { Nullable, Ui3nDialogEvent } from '@v1nt1248/3nclient-lib';
-import { includesAddress, toCanonicalAddress } from '@shared/address-utils';
+import { DIALOGS_KEY, type DialogsPlugin, NOTIFICATIONS_KEY, NotificationsPlugin } from '@v1nt1248/3nclient-lib/plugins';
+import type { Ui3nDialogEvent } from '@v1nt1248/3nclient-lib';
+import { areAddressesEqual, includesAddress, toCanonicalAddress } from '@shared/address-utils';
+import { areChatIdsEqual } from '@shared/chat-ids';
 import { AUTO_DELETE_MESSAGES_BY_ID, autoDeleteOptionIdOf } from '@shared/constants';
-import type { GroupChatView, PersonView } from '~/index';
-import type { ChatInfoDialogProps } from './types';
+import type { ContactsException, GroupChatView, PersonView } from '~/index';
+import type { ChatInfoDialogProps, MemberAdminAction } from './types';
 import { useAppStore } from '@main/common/store/app.store';
 import { useContactsStore } from '@main/common/store/contacts.store';
 import { useChatStore } from '@main/common/store/chat.store';
+import ConfirmationDialog from '@main/common/components/dialogs/confirmation-dialog.vue';
 
 export function useChatInfo(
   props: ChatInfoDialogProps,
@@ -35,40 +37,51 @@ export function useChatInfo(
 ) {
   const { t } = useI18n();
   const { $createNotice } = inject<NotificationsPlugin>(NOTIFICATIONS_KEY)!;
+  const dialogs = inject<DialogsPlugin>(DIALOGS_KEY)!;
   const { user: ownAddr } = storeToRefs(useAppStore());
 
   const contactsStore = useContactsStore();
   const { contactList } = storeToRefs(contactsStore);
-  const { fetchContacts } = contactsStore;
+  const { fetchContacts, addContact } = contactsStore;
 
-  const { updateGroupMembers, updateGroupAdmins } = useChatStore();
+  const chatStore = useChatStore();
+  const { currentChat } = storeToRefs(chatStore);
+  const { updateGroupMembers, updateGroupAdmins } = chatStore;
+
+  /**
+   * The chat as it is now, not as it was when the dialog opened.
+   *
+   * The desktop opens this dialog with a copy of the chat, so every change made
+   * from it - an admin added, a member removed - left it showing the state
+   * before, and the dialog closed itself after each one to hide that. The store's
+   * current chat follows the chat's updates; the copy is only the fallback for a
+   * chat that is not the one open in the window.
+   */
+  const chat = computed(() => {
+    const live = currentChat.value;
+    return (live && areChatIdsEqual(live, props.chat)) ? live : props.chat;
+  });
 
   const editMembersMode = ref(false);
   const memberSearch = ref('');
   const userSearch = ref('');
+  const isAddingContact = ref(false);
   const initialSelectedUsers = ref<(PersonView & { displayName: string })[]>([]);
   const selectedUsers = ref<(PersonView & { displayName: string })[]>([]);
-  const listItemMenuProps = ref<{
-    open: boolean;
-    canClose: boolean;
-    listItem: Nullable<{ contactId: string; mail: string; isAdmin: boolean }>;
-    listItemElId: Nullable<string>;
-  }>({
-    open: false,
-    canClose: false,
-    listItem: null,
-    listItemElId: null,
-  });
+  /** The member whose actions menu is open; one at a time. */
+  const openMenuFor = ref<string | null>(null);
+  /** Members whose admin rights are being changed right now. */
+  const adminChangesInFlight = ref<string[]>([]);
 
   const chatCanonicalMembers = computed(() => {
-    if (!props.chat.isGroupChat) {
+    if (!chat.value.isGroupChat) {
       return {};
     }
 
-    return Object.keys(props.chat.members || {}).reduce(
+    return Object.keys(chat.value.members || {}).reduce(
       (res, addr) => {
         const canonicalAddr = toCanonicalAddress(addr);
-        res[canonicalAddr] = cloneDeep((props.chat as GroupChatView).members[addr]);
+        res[canonicalAddr] = cloneDeep((chat.value as GroupChatView).members[addr]);
         return res;
       },
       {} as Record<string, { hasAccepted: boolean }>,
@@ -78,13 +91,13 @@ export function useChatInfo(
   const dialogWidth = computed(() => (props.isMobileMode ? '300px' : '380px'));
 
   const autoDeleteMessageInfo = computed(() => {
-    const { settings } = props.chat;
+    const { settings } = chat.value;
     return AUTO_DELETE_MESSAGES_BY_ID[autoDeleteOptionIdOf(settings?.autoDeleteMessages)];
   });
 
   const allContacts = computed(() => {
     const value = cloneDeep(contactList.value);
-    if (props.chat.isGroupChat) {
+    if (chat.value.isGroupChat) {
       for (const addr of Object.keys(chatCanonicalMembers.value)) {
         const isThereUser = value.find(c => toCanonicalAddress(c.mail) === addr);
 
@@ -97,7 +110,7 @@ export function useChatInfo(
         }
       }
     } else {
-      const addr = toCanonicalAddress(props.chat.peerAddr);
+      const addr = toCanonicalAddress(chat.value.peerAddr);
       const isThereUser = value.find(c => toCanonicalAddress(c.mail) === addr);
       if (!isThereUser) {
         value.push({
@@ -112,9 +125,9 @@ export function useChatInfo(
   });
 
   const members = computed<(PersonView & { displayName: string })[]>(() => {
-    const addrsInChat = props.chat.isGroupChat
-      ? Object.keys(props.chat.members).map(m => toCanonicalAddress(m))
-      : [ownAddr.value, toCanonicalAddress(props.chat.peerAddr)];
+    const addrsInChat = chat.value.isGroupChat
+      ? Object.keys(chat.value.members).map(m => toCanonicalAddress(m))
+      : [ownAddr.value, toCanonicalAddress(chat.value.peerAddr)];
 
     return allContacts.value.filter(c => includesAddress(addrsInChat, toCanonicalAddress(c.mail)));
   });
@@ -140,19 +153,19 @@ export function useChatInfo(
   );
 
   function isUserAdmin(addr: string): boolean {
-    if (props.chat.isGroupChat) {
-      return includesAddress(props.chat.admins, addr);
+    if (chat.value.isGroupChat) {
+      return includesAddress(chat.value.admins, addr);
     }
 
     return addr === ownAddr.value;
   }
 
   function isUserPending(addr: string): boolean {
-    if (props.chat.isGroupChat) {
+    if (chat.value.isGroupChat) {
       return !chatCanonicalMembers.value[toCanonicalAddress(addr)]?.hasAccepted;
     }
 
-    return toCanonicalAddress(addr) !== ownAddr.value && props.chat.status !== 'on';
+    return toCanonicalAddress(addr) !== ownAddr.value && chat.value.status !== 'on';
   }
 
   function closeDialog() {
@@ -186,14 +199,45 @@ export function useChatInfo(
     }
   }
 
+  /**
+   * Adds the address typed into the search to the user's contacts, from the
+   * button the contact list shows when nothing matches. The contact list only
+   * emits 'add:new'; nothing listened for it here, so the button did nothing,
+   * and said nothing either. Same as in the chat creation dialog.
+   */
+  async function addNewContact(mail: string) {
+    if (isAddingContact.value) {
+      return;
+    }
+    isAddingContact.value = true;
+    try {
+      await addContact(mail);
+    } catch (err) {
+      const contactsErr = err as Partial<ContactsException>;
+      const key = contactsErr?.contactAlreadyExists
+        ? 'chat.contact.add.error.exists'
+        : (contactsErr?.failASMailCheck
+          ? 'chat.contact.add.error.check_failed'
+          : 'chat.contact.add.error.unknown');
+      console.error(`Failed to add contact ${mail}:`, err);
+      $createNotice({
+        type: 'error',
+        content: t(key, { addr: mail }),
+      });
+    } finally {
+      isAddingContact.value = false;
+    }
+  }
+
   function updateMembers() {
-    const { members } = props.chat as GroupChatView;
+    const { members } = chat.value as GroupChatView;
     const updatedMembers = allContacts.value.reduce(
       (res, c) => {
         const { mail } = c;
         if (isContactSelected(c)) {
+          const memberKey = memberKeyOf(mail);
           res[mail] = {
-            hasAccepted: members[mail] ? members[mail].hasAccepted : false,
+            hasAccepted: memberKey ? !!members[memberKey]?.hasAccepted : false,
           };
         }
         return res;
@@ -201,106 +245,137 @@ export function useChatInfo(
       {} as Record<string, { hasAccepted: boolean }>,
     );
 
-    updateGroupMembers(props.chat.chatId, updatedMembers).then(canClose => {
-      canClose && closeDialog();
+    // Back to the members, rather than closed: the list there follows the
+    // chat (see `chat` above), so the change can be seen to have been made.
+    updateGroupMembers(chat.value.chatId, updatedMembers).then(applied => {
+      if (applied) {
+        back();
+      }
     });
   }
 
-  function openListItemMenu({ contactId, mail }: { contactId: string; mail: string }) {
-    if (!props.chat.isGroupChat) {
-      return;
+  /**
+   * How a member is keyed in the chat's record. Not necessarily the way the
+   * address is written in the contacts the list is built from: `members[mail]`
+   * with the contact's spelling came out undefined for some members and threw.
+   */
+  function memberKeyOf(mail: string): string | undefined {
+    if (!chat.value.isGroupChat) {
+      return undefined;
     }
-
-    if (!isUserAdmin(ownAddr.value)) {
-      return;
-    }
-
-    if (props.chat.isGroupChat && !props.chat.members[mail].hasAccepted) {
-      return;
-    }
-
-    if (props.chat.isGroupChat && mail === ownAddr.value && props.chat.admins.length === 1) {
-      return;
-    }
-
-    const listItemMailParts = mail.split('@');
-    const listItemElId = listItemMailParts && listItemMailParts[0] ? `item-${listItemMailParts[0]}` : null;
-    listItemMenuProps.value.listItem = {
-      contactId,
-      mail,
-      isAdmin: isUserAdmin(mail),
-    };
-    listItemMenuProps.value.listItemElId = listItemElId;
-    listItemMenuProps.value.open = true;
-
-    setTimeout(() => {
-      listItemMenuProps.value.canClose = true;
-    }, 500);
+    const members = chat.value.members || {};
+    return Object.hasOwn(members, mail)
+      ? mail
+      : Object.keys(members).find(key => areAddressesEqual(key, mail));
   }
 
-  function closeListItemMenu() {
-    if (!listItemMenuProps.value.canClose) {
-      return;
-    }
+  /** Whether the admin's actions are offered on the members' rows at all. */
+  const canManageAdmins = computed(() => chat.value.isGroupChat && isUserAdmin(ownAddr.value));
 
-    listItemMenuProps.value = {
-      open: false,
-      canClose: false,
-      listItem: null,
-      listItemElId: null,
-    };
+  /**
+   * The admin step on a member, and why it cannot be taken, if it cannot. The
+   * reason is shown, not acted on silently: the old menu simply did not open
+   * for such a member, and nothing said why.
+   */
+  function adminActionFor(mail: string): MemberAdminAction {
+    const kind = isUserAdmin(mail) ? 'remove:admin' : 'make:admin';
+    if (!chat.value.isGroupChat) {
+      return { kind };
+    }
+    if ((kind === 'make:admin') && isUserPending(mail)) {
+      return { kind, disabledReason: 'chat.info.user.menu.disabled.pending' };
+    }
+    if ((kind === 'remove:admin') && (chat.value.admins.length <= 1)) {
+      return { kind, disabledReason: 'chat.info.user.menu.disabled.only_admin' };
+    }
+    return { kind };
   }
 
-  function handleAction({
-    action,
-    user,
-  }: {
-    action: 'make:admin' | 'remove:admin';
-    user: { contactId: string; mail: string };
-  }) {
-    if (!props.chat.isGroupChat) {
+  function isAdminChangeInFlight(mail: string): boolean {
+    return adminChangesInFlight.value.some(addr => areAddressesEqual(addr, mail));
+  }
+
+  /** A right click or a long press on a member's row: the same menu as its button. */
+  function openMemberMenu({ mail }: { contactId: string; mail: string }) {
+    if (!canManageAdmins.value || isAdminChangeInFlight(mail)) {
+      return;
+    }
+    openMenuFor.value = mail;
+  }
+
+  function setMemberMenuOpen(mail: string, open: boolean) {
+    if (open) {
+      openMenuFor.value = mail;
+    } else if (openMenuFor.value === mail) {
+      openMenuFor.value = null;
+    }
+  }
+
+  /**
+   * Giving up one's own admin rights cannot be undone from here - only another
+   * admin can give them back - so it is asked about first.
+   */
+  async function confirmOwnAdminRemoval(): Promise<boolean> {
+    const res = await dialogs.$openDialog<boolean>(ConfirmationDialog, {
+      dialogText: t('chat.info.user.menu.confirm_self_remove.text'),
+      dialogProps: {
+        title: t('chat.info.user.menu.confirm_self_remove.title'),
+        ...(props.isMobileMode && { width: 300 }),
+      },
+    });
+    return res.event === 'confirm';
+  }
+
+  /**
+   * Makes a member an admin, or takes that away. The dialog stays open: the
+   * row shows the change being made, and then its outcome.
+   */
+  async function changeAdminRights(mail: string, kind: MemberAdminAction['kind']) {
+    if (!chat.value.isGroupChat || isAdminChangeInFlight(mail)) {
+      return;
+    }
+    const action = adminActionFor(mail);
+    if ((action.kind !== kind) || action.disabledReason) {
       return;
     }
 
-    const updatedAdmins = cloneDeep(props.chat.admins);
-    const ind = updatedAdmins.indexOf(user.mail);
-
-    switch (action) {
-      case 'make:admin':
-        if (ind > -1) {
-          $createNotice({
-            type: 'error',
-            content: t('chat.app_message.error.already_admin', { user: user.mail }),
-          });
-          return;
-        }
-        updatedAdmins.push(user.mail);
-        break;
-      case 'remove:admin':
-        if (ind === -1) {
-          $createNotice({
-            type: 'error',
-            content: t('chat.app_message.error.already_not_admin', { user: user.mail }),
-          });
-          return;
-        }
-
-        if (updatedAdmins.length === 1) {
-          $createNotice({
-            type: 'error',
-            content: t('chat.app_message.error.only_admin', { user: user.mail }),
-          });
-          return;
-        }
-
-        updatedAdmins.splice(ind, 1);
-        break;
-      default:
-        break;
+    const currentAdmins = chat.value.admins;
+    let updatedAdmins: string[];
+    if (kind === 'make:admin') {
+      if (includesAddress(currentAdmins, mail)) {
+        $createNotice({
+          type: 'error',
+          content: t('chat.app_message.error.already_admin', { user: mail }),
+        });
+        return;
+      }
+      updatedAdmins = [...currentAdmins, mail];
+    } else {
+      if (!includesAddress(currentAdmins, mail)) {
+        $createNotice({
+          type: 'error',
+          content: t('chat.app_message.error.already_not_admin', { user: mail }),
+        });
+        return;
+      }
+      if (areAddressesEqual(mail, ownAddr.value) && !(await confirmOwnAdminRemoval())) {
+        return;
+      }
+      updatedAdmins = currentAdmins.filter(addr => !areAddressesEqual(addr, mail));
     }
 
-    updateGroupAdmins(props.chat.chatId, updatedAdmins);
-    closeDialog();
+    adminChangesInFlight.value = [...adminChangesInFlight.value, mail];
+    try {
+      await updateGroupAdmins(chat.value.chatId, updatedAdmins);
+    } catch (err) {
+      console.error(`Failed to change admin rights of ${mail}:`, err);
+      $createNotice({
+        type: 'error',
+        content: t('chat.info.user.menu.error', { user: mail }),
+      });
+    } finally {
+      adminChangesInFlight.value = adminChangesInFlight.value.filter(addr => addr !== mail);
+    }
   }
 
   onBeforeMount(async () => {
@@ -313,8 +388,9 @@ export function useChatInfo(
     dialogWidth,
     userSearch,
     memberSearch,
+    isAddingContact,
     editMembersMode,
-    listItemMenuProps,
+    openMenuFor,
     autoDeleteMessageInfo,
     members,
     filteredMembers,
@@ -325,11 +401,15 @@ export function useChatInfo(
     isUserPending,
     openEditMode,
     selectUsers,
-    openListItemMenu,
-    closeListItemMenu,
+    addNewContact,
+    canManageAdmins,
+    adminActionFor,
+    isAdminChangeInFlight,
+    openMemberMenu,
+    setMemberMenuOpen,
+    changeAdminRights,
     back,
     updateMembers,
-    handleAction,
     closeDialog,
   };
 }

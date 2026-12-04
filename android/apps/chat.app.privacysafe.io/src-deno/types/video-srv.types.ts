@@ -85,6 +85,12 @@ export interface VideoComponentInstance {
    * won a collision with it, in place (see VideoChatComponent.switchToClientOf).
    */
   switchToClientOf?(target: { hostAddr: string; callSessionId?: string }): Promise<void>;
+  /**
+   * Tells the window who is in the chat now (ourselves excluded) and who has
+   * just been removed from it (see VideoChatComponent.updateRoster). Optional
+   * for the same reason as the methods above.
+   */
+  updateRoster?(peers: { addr: string; name: string }[], removed: string[]): Promise<void>;
 }
 
 /**
@@ -141,6 +147,12 @@ export interface CallInChat {
    * to come in as a client; the user is told if it does not.
    */
   noteCollisionWon?(rivalHostAddr: string, rivalSessionId?: string): void;
+  /**
+   * The members of this call's group chat changed while it runs: `peersNow` is
+   * everyone in the chat but ourselves, `ownStillMember` whether we are still
+   * in it. See noteChatMembers in video-chat-service/utils/call.ts.
+   */
+  noteChatMembers?(peersNow: { addr: string; name: string }[], ownStillMember: boolean): void;
   /** Host only: when this call's 'start' first went out; undefined before that. */
   getStartedAt?(): number | undefined;
   /** Host only: someone has answered this call. */

@@ -101,6 +101,82 @@ export function parseSdpOrigin(sdp: string | undefined): { sessionId: string; ve
   return { sessionId: match[1], version };
 }
 
+/** The ICE username fragments an SDP names, one per transport it describes. */
+export function iceUfragsOf(sdp: string | undefined | null): Set<string> {
+  const ufrags = new Set<string>();
+  if (sdp) {
+    for (const match of sdp.matchAll(/^a=ice-ufrag:(\S+)/gm)) {
+      ufrags.add(match[1]);
+    }
+  }
+  return ufrags;
+}
+
+/**
+ * True when a candidate was gathered by a peer connection other than the one
+ * whose description is applied here - a previous generation of the peer's pc.
+ *
+ * ASMail neither orders nor drops, and a candidates message of a pc the peer
+ * has since replaced arrives like any other. Nothing told them apart: in the
+ * call of 2026-12-02 one client connection held the candidates of three
+ * successive host connections ("all from peer so far: host=18"), and paired
+ * with relay ports of connections already closed. A candidate carries the
+ * username fragment of the pc that gathered it, and the applied description
+ * names the fragments of the pc it describes, so the two are simply compared.
+ * Either one absent (an older build, a description without the attribute)
+ * leaves the candidate in, as before.
+ */
+export function isCandidateOfAnotherPc(
+  candidate: RTCIceCandidateInit, remoteSdp: string | undefined | null,
+): boolean {
+  const ufrag = candidate.usernameFragment;
+  if (!ufrag) {
+    return false;
+  }
+  const known = iceUfragsOf(remoteSdp);
+  return (known.size > 0) && !known.has(ufrag);
+}
+
+/**
+ * An SDP without its ICE candidates, for a description that has to be applied
+ * without starting connectivity checks yet (see holdingIce in host-channel.ts).
+ */
+export function sdpWithoutCandidates(sdp: string): string {
+  return sdp
+    .split('\r\n')
+    .filter(line => !line.startsWith('a=candidate:') && (line !== 'a=end-of-candidates'))
+    .join('\r\n');
+}
+
+/**
+ * Resolves when ICE gathering of this connection completes, or after `maxMs`,
+ * whichever comes first; `true` if it completed.
+ *
+ * For a description that is about to travel a slow signalling path: sent after
+ * this, it carries the candidates gathered so far in its SDP, and the peer
+ * needs no second message to begin its checks. Capped, because gathering runs
+ * as long as its slowest interface - 40s on a machine with a dead one.
+ */
+export function iceGatheringSettled(pc: RTCPeerConnection, maxMs: number): Promise<boolean> {
+  if (pc.iceGatheringState === 'complete') {
+    return Promise.resolve(true);
+  }
+  return new Promise(resolve => {
+    const finish = (complete: boolean): void => {
+      clearTimeout(timer);
+      pc.removeEventListener('icegatheringstatechange', onChange);
+      resolve(complete);
+    };
+    const onChange = (): void => {
+      if (pc.iceGatheringState === 'complete') {
+        finish(true);
+      }
+    };
+    const timer = setTimeout(() => finish(false), maxMs);
+    pc.addEventListener('icegatheringstatechange', onChange);
+  });
+}
+
 /**
  * Per-peer freshness watermarks for SDP, kept SEPARATELY for offers and answers.
  *

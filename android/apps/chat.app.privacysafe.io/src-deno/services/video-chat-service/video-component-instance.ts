@@ -41,6 +41,7 @@ export const VIDEO_WINDOW_METHODS_CALLED_HERE: (keyof VideoChatComponent)[] = [
   'notifyOfDeliveredSignal',
   'notifyOfRejoiningPeer',
   'switchToClientOf',
+  'updateRoster',
 ];
 
 export async function videoComponentInstance(
@@ -98,6 +99,7 @@ export async function videoComponentInstance(
     notifyOfDeliveredSignal: (peer, stage) => guiSrv.notifyOfDeliveredSignal(peer, stage),
     notifyOfRejoiningPeer: peer => guiSrv.notifyOfRejoiningPeer(peer),
     switchToClientOf: target => guiSrv.switchToClientOf(target),
+    updateRoster: (peers, removed) => guiSrv.updateRoster(peers, removed),
   };
 
   guiSrv.watchRequests(obs);

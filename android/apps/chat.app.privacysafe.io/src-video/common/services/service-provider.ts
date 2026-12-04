@@ -43,6 +43,7 @@ export const VIDEO_WINDOW_IPC_METHODS: (keyof VideoChatComponent)[] = [
   'notifyOfDeliveredSignal',
   'notifyOfRejoiningPeer',
   'switchToClientOf',
+  'updateRoster',
 ];
 
 export async function initializationServices() {

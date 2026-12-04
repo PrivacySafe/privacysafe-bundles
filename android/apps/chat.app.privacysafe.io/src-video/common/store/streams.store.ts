@@ -178,6 +178,8 @@ export const useStreamsStore = defineStore('streams', () => {
    * by initializeStar(), before any signalling happens.
    */
   const expectedPeers = ref<{ addr: string; name: string }[]>([]);
+  /** See ChatInfoForCall.hostSignalDelayMs. */
+  const hostSignalDelayMs = ref<number | undefined>(undefined);
 
   /**
    * Own connection status to the host, mirrored from clientState.connectionStatus
@@ -287,7 +289,13 @@ export const useStreamsStore = defineStore('streams', () => {
     ownAddr.value = ownAddress;
     expectedPeers.value = peers ?? [];
     callSessionId.value = sessionId;
-    iceConfig.value = rtcConfig ?? null;
+    // One transport for the whole connection, from the first offer on. With the
+    // browser's default ('balanced') the offerer gathers candidates for every
+    // m-line until the answer bundles them: in the call of 2026-12-02 a client
+    // with two interfaces sent 48 candidates in 11 KB of signalling over a link
+    // that took seconds per message, and held 8 TURN allocations for one call.
+    // Both ends are this app, so there is no peer that cannot bundle.
+    iceConfig.value = rtcConfig ? { ...rtcConfig, bundlePolicy: 'max-bundle' } : null;
 
     // If this is an incoming call, pre-initialize as CLIENT so the UI
     // shows "Join Call" instead of "Start Call".
@@ -328,6 +336,18 @@ export const useStreamsStore = defineStore('streams', () => {
     }
 
     seedExpectedParticipants();
+  }
+
+  /**
+   * Replaces the roster this call was started with, because the chat's members
+   * changed while it runs. Deliberately adds no tile: a member added to the
+   * chat is not thereby in the call, and gets its tile when it joins. What the
+   * roster is for from here on is that member's name, and a relay slot
+   * reserved for it in the next offer (see reservedPeers in use-in-calls).
+   */
+  function setExpectedPeers(peers: { addr: string; name: string }[]): void {
+    expectedPeers.value = peers;
+    participantCount.value = Math.max(participantCount.value, peers.length + 1);
   }
 
   /**
@@ -861,6 +881,8 @@ export const useStreamsStore = defineStore('streams', () => {
 
     // Expected roster / own link status (for the connecting banner)
     expectedPeers,
+    setExpectedPeers,
+    hostSignalDelayMs,
     linkStatus,
     seedExpectedParticipants,
     getParticipant,

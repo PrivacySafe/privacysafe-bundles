@@ -58,6 +58,7 @@ import {
   registerUndeliveredInviteHandler,
   registerDeliveredInviteHandler,
   registerRejoiningPeerHandler,
+  registerRemovedMembersHandler,
   registerRoleSwitchHandler,
   notifyHostEndedCall,
   type PeerLeftParams,
@@ -565,6 +566,7 @@ export function useInCalls() {
       // Read on every offer, not captured once: the roster this reserves relay
       // slots from can grow between a pc and its replacement.
       reservedPeers: () => streams.expectedPeers.map(peer => peer.addr),
+      initialHostSignalDelayMs: streams.hostSignalDelayMs,
     });
 
     clientChannel.value.createAndSendOffer().catch(err => {
@@ -834,6 +836,23 @@ export function useInCalls() {
     hostChannel.value.announceRejoiningPeer(peerAddr);
   });
 
+  // Somebody was removed from the chat while the call runs, and with that from
+  // the call: being in the chat is what entitles one to be in its call. The
+  // host disconnects them - 'dropped' to the one removed, 'participant-left' to
+  // everyone else - and a client leaves it to the host, taking down only a tile
+  // that would otherwise wait for that word.
+  const unregisterRemovedMembersHandler = registerRemovedMembersHandler(removed => {
+    for (const peerAddr of removed) {
+      if (streams.isHost) {
+        console.log(`[useInCalls] Host removing ${peerAddr}: removed from the chat`);
+        void hostChannel.value?.removeClient(peerAddr, { notifyDropped: true });
+        streams.removeRemoteParticipant(peerAddr);
+      } else if (peerAddr !== streams.hostAddress) {
+        streams.removeRemoteParticipant(peerAddr);
+      }
+    }
+  });
+
   /**
    * Our call lost a collision with one the other person started at the same
    * moment (see callCollisionWinner in src-deno/.../utils/call-state.ts), and
@@ -1008,6 +1027,7 @@ export function useInCalls() {
     unregisterUndeliveredInviteHandler();
     unregisterDeliveredInviteHandler();
     unregisterRejoiningPeerHandler();
+    unregisterRemovedMembersHandler();
     unregisterRoleSwitchHandler();
     unregisterPeerLeftHandler();
     unregisterHostHeartbeatHandler();

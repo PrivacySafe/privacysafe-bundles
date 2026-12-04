@@ -31,7 +31,7 @@
   import { AUTODELETE_OFF } from '@shared/constants';
   import ChatAvatar from '@main/common/components/chat/chat-avatar.vue';
   import ContactList from '@main/common/components/contacts/contact-list.vue';
-  import ListItemMenu from './list-item-menu.vue';
+  import MemberActionsMenu from './member-actions-menu.vue';
   import CustomScrollbar from '@main/common/components/ui/custom-scrollbar.vue';
 
   const props = defineProps<ChatInfoDialogProps>();
@@ -47,8 +47,9 @@
     dialogWidth,
     userSearch,
     memberSearch,
+    isAddingContact,
     editMembersMode,
-    listItemMenuProps,
+    openMenuFor,
     autoDeleteMessageInfo,
     members,
     filteredMembers,
@@ -59,11 +60,15 @@
     isUserPending,
     openEditMode,
     selectUsers,
-    openListItemMenu,
-    closeListItemMenu,
+    addNewContact,
+    canManageAdmins,
+    adminActionFor,
+    isAdminChangeInFlight,
+    openMemberMenu,
+    setMemberMenuOpen,
+    changeAdminRights,
     back,
     updateMembers,
-    handleAction,
     closeDialog,
   } = useChatInfo(props, emits);
 </script>
@@ -106,7 +111,9 @@
                 :search-text="userSearch"
                 :without-anchor="true"
                 :selected-contacts="selectedUsers"
+                :adding="isAddingContact"
                 @select="selectUsers"
+                @add:new="addNewContact"
               />
             </custom-scrollbar>
           </div>
@@ -176,13 +183,13 @@
               </template>
             </ui3n-input>
 
-            <div :class="[$style.chatInfoDialogUserList, isUserAdmin(ownAddr) && $style.pointer]">
+            <div :class="$style.chatInfoDialogUserList">
               <custom-scrollbar :class="$style.container">
                 <contact-list
                   :contact-list="filteredMembers"
                   :without-anchor="true"
                   :readonly="true"
-                  @click:right="openListItemMenu"
+                  @click:right="openMemberMenu"
                 >
                   <template #extra="{ mail }">
                     <ui3n-chip
@@ -205,21 +212,18 @@
                         {{ t('chat.dialog.info.user.pending') }}
                       </template>
                     </ui3n-chip>
+
+                    <member-actions-menu
+                      v-if="canManageAdmins"
+                      :open="openMenuFor === mail"
+                      :action="adminActionFor(mail)"
+                      :busy="isAdminChangeInFlight(mail)"
+                      @update:open="setMemberMenuOpen(mail, $event)"
+                      @do="changeAdminRights(mail, $event)"
+                    />
                   </template>
                 </contact-list>
               </custom-scrollbar>
-
-              <teleport
-                v-if="listItemMenuProps.listItem"
-                :to="`#${listItemMenuProps.listItemElId}`"
-              >
-                <list-item-menu
-                  :is-open="listItemMenuProps.open"
-                  :list-item="listItemMenuProps.listItem"
-                  @do="handleAction"
-                  @close="closeListItemMenu"
-                />
-              </teleport>
             </div>
           </div>
         </template>
@@ -406,9 +410,4 @@
     }
   }
 
-  .pointer {
-    div[id] {
-      cursor: pointer !important;
-    }
-  }
 </style>

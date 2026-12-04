@@ -33,6 +33,7 @@
  */
 
 import type {
+  AnswerAppliedPayload,
   AnswerSignalPayload,
   CandidatesBatchPayload,
   HostWebRTCChannel,
@@ -46,7 +47,10 @@ import type {
 } from '@video/common/types/star.types';
 import { MAX_CALL_PARTICIPANTS, getVideoQualityConfig } from './star-constants';
 import {
+  iceGatheringSettled,
+  isCandidateOfAnotherPc,
   parseSdpOrigin,
+  sdpWithoutCandidates,
   applyBitrateToAllSenders,
   applySimulcastLayers,
   applyCodecPreferences,
@@ -144,6 +148,28 @@ const ANSWER_RESEND_MIN_INTERVAL_MILLIS = 10_000;
  * recreate + grace), so a client still within that budget is never removed.
  */
 const CLIENT_CONNECT_TIMEOUT_MS = 120_000;
+
+/**
+ * How long the answer to a new client waits for our own ICE gathering, so that
+ * it carries our candidates in its SDP.
+ *
+ * Sent at once, the answer holds none, and the client can check nothing until
+ * a second message brings them. Over a path that hands a client one message
+ * every few seconds that message came 24s after the answer (2026-12-02), behind
+ * five state notices sent in between. Gathering takes well under a second here
+ * as a rule; the cap is for a machine with a dead interface, where it runs for
+ * 40s and what is still missing goes by trickle as before.
+ */
+const ANSWER_GATHERING_WAIT_MS = 1_500;
+
+/**
+ * The longest our connectivity checks wait for a client's 'answer-applied'
+ * (see OfferSignalPayload.holdIceForAnswer). That word is one small message
+ * sent twice, and still may not come; past this the checks start regardless,
+ * which is what they did before there was a hold. Under the connect deadline
+ * above, so they get their turn before the client is given up on.
+ */
+const ICE_HOLD_MAX_MS = 75_000;
 
 /**
  * Cap and shelf life for ICE candidates that arrive before the client's
@@ -833,6 +859,78 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     return addr;
   }
 
+  /** Limits of ICE holds, by client (see ICE_HOLD_MAX_MS). */
+  const iceHoldTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  function clearIceHoldTimer(clientAddr: string): void {
+    const timer = iceHoldTimers.get(clientAddr);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      iceHoldTimers.delete(clientAddr);
+    }
+  }
+
+  /**
+   * Starts holding our connectivity checks towards a client, at its request:
+   * its candidates are kept back until it reports our answer applied.
+   */
+  function beginIceHold(conn: ClientConnection): void {
+    const { clientAddr } = conn;
+    conn.holdingIceSince = Date.now();
+    clearIceHoldTimer(clientAddr);
+    iceHoldTimers.set(clientAddr, setTimeout(() => {
+      iceHoldTimers.delete(clientAddr);
+      releaseIceHold(clientAddr, undefined, `no word from the client in ${ICE_HOLD_MAX_MS}ms`);
+    }, ICE_HOLD_MAX_MS));
+    log.info(`Host -> Client ${clientAddr}: holding ICE until the client has applied the answer`);
+  }
+
+  /**
+   * Ends the hold and gives ICE the client's candidates, which starts the
+   * checks. `answerOf` names the answer the client applied: one of a connection
+   * we have since replaced says nothing about this one.
+   */
+  function releaseIceHold(clientAddr: string, answerOf: string | undefined, reason: string): void {
+    const conn = clients.get(clientKeyFor(clientAddr));
+    if (!conn || (conn.holdingIceSince === undefined)) {
+      return;
+    }
+    const ownAnswer = parseSdpOrigin(conn.peerConnection.localDescription?.sdp ?? undefined);
+    if (answerOf && ownAnswer && (answerOf !== ownAnswer.sessionId)) {
+      console.log(
+        `[Host] ${clientAddr} applied an answer of a connection we no longer have; still holding ICE`,
+      );
+      return;
+    }
+    const heldMs = Date.now() - conn.holdingIceSince;
+    conn.holdingIceSince = undefined;
+    clearIceHoldTimer(conn.clientAddr);
+    log.info(
+      `Host -> Client ${clientAddr}: starting ICE after a hold of ${heldMs}ms (${reason}), `
+        + `${conn.pendingCandidates.length} candidate(s) of the client kept back`,
+    );
+    flushPendingCandidates(conn).catch(err => {
+      console.error(`[Host] Failed to apply the candidates held back for ${clientAddr}:`, err);
+    });
+  }
+
+  /**
+   * What an answer carries besides its SDP: which offer it answers, and whether
+   * we are waiting to hear it was applied.
+   */
+  function answerPayloadFor(
+    clientAddr: string, answer: RTCSessionDescriptionInit,
+  ): AnswerSignalPayload {
+    const conn = clients.get(clientAddr);
+    const answerTo = conn?.lastAppliedOfferOrigin ?? undefined;
+    return {
+      type: answer.type,
+      sdp: answer.sdp,
+      ...(answerTo ? { answerTo } : {}),
+      ...((conn?.holdingIceSince !== undefined) ? { awaitsApplied: true } : {}),
+    };
+  }
+
   function clearClientConnectDeadline(clientAddr: string): void {
     const timer = connectDeadlineTimers.get(clientAddr);
     if (timer !== undefined) {
@@ -1131,12 +1229,9 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
         // duplicate. What the stamp does is keep the NEXT duplicate-offer
         // response from doubling up on this send.
         noteAnswerSend(clientAddr);
-        const answerTo = conn.lastAppliedOfferOrigin ?? undefined;
-        return await signalingChannel.sendAnswerToClient(clientAddr, {
-          type: desc.type,
-          sdp: desc.sdp,
-          ...(answerTo ? { answerTo } : {}),
-        });
+        return await signalingChannel.sendAnswerToClient(
+          clientAddr, answerPayloadFor(clientAddr, { type: desc.type, sdp: desc.sdp }),
+        );
       },
       onExhausted: () => {
         // No recreate here: the client's own offer retry watcher is the
@@ -1188,7 +1283,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
    */
   function sendAnswerInBackground(
     clientAddr: string, answer: RTCSessionDescriptionInit,
-    opts?: { armRetryWatcher?: boolean; resend?: boolean },
+    opts?: { armRetryWatcher?: boolean; resend?: boolean; awaitGathering?: boolean },
   ): void {
     const armRetryWatcher = opts?.armRetryWatcher ?? true;
     if (!noteAnswerSend(
@@ -1196,11 +1291,41 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     )) {
       return;
     }
+    const pc = clients.get(clientAddr)?.peerConnection;
+    if (opts?.awaitGathering && pc) {
+      // See ANSWER_GATHERING_WAIT_MS. The description is read again after the
+      // wait: it is the same answer, now with the candidates gathered so far.
+      // Only the send waits - the caller goes on with its local work at once.
+      iceGatheringSettled(pc, ANSWER_GATHERING_WAIT_MS).then(complete => {
+        if (isClosed || (clients.get(clientAddr)?.peerConnection !== pc)) {
+          return;
+        }
+        const desc = pc.localDescription;
+        const current = ((desc?.type === 'answer') && (pc.signalingState === 'stable'))
+          ? { type: desc.type, sdp: desc.sdp }
+          : answer;
+        console.log(
+          `[Host] Sending SDP Answer to ${clientAddr} with `
+            + `${(current.sdp?.match(/^a=candidate:/gm) ?? []).length} candidate(s) in it `
+            + `(gathering ${complete ? 'complete' : 'still running'})`,
+        );
+        dispatchAnswer(clientAddr, current, armRetryWatcher);
+      }).catch(err => {
+        console.error(`[Host] Failed waiting for ICE gathering before the answer to ${clientAddr}:`, err);
+        dispatchAnswer(clientAddr, answer, armRetryWatcher);
+      });
+      return;
+    }
+    dispatchAnswer(clientAddr, answer, armRetryWatcher);
+  }
+
+  function dispatchAnswer(
+    clientAddr: string, answer: RTCSessionDescriptionInit, armRetryWatcher: boolean,
+  ): void {
     // Correlate the answer with the offer it answers (see AnswerToRef): the
     // applied offer's origin is what handleClientOffer recorded.
-    const answerTo = clients.get(clientAddr)?.lastAppliedOfferOrigin ?? undefined;
     signalingChannel.sendAnswerToClient(
-      clientAddr, { ...answer, ...(answerTo ? { answerTo } : {}) },
+      clientAddr, answerPayloadFor(clientAddr, answer),
     ).then(delivered => {
       console.log(`[Host] SDP Answer to ${clientAddr} not reported failed: ${delivered}`);
       if (delivered) {
@@ -2590,7 +2715,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
    * Creates connection if needed and sends Answer back.
    */
   async function handleClientOffer(
-    clientAddr: string, offer: RTCSessionDescriptionInit, msgTs?: number,
+    clientAddr: string, offer: OfferSignalPayload, msgTs?: number,
   ): Promise<void> {
     if (isClosed) {
       return;
@@ -2811,6 +2936,12 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
           clientConn.pendingCandidates.push(...early.list);
         }
       }
+
+      // Only for a connection made by this very offer. A later offer on the
+      // same pc renegotiates a transport whose checks are long under way.
+      if (offer.holdIceForAnswer) {
+        beginIceHold(clientConn);
+      }
     }
 
     const conn = clientConn!;
@@ -2829,8 +2960,13 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     // a stream) — lets the connecting banner show progress for this peer.
     onClientConnectionStateChange?.(clientAddr, 'establishing');
 
-    // Apply the client's offer
-    await peerConnection.setRemoteDescription(offer);
+    // Apply the client's offer. While ICE is held it goes in without the
+    // candidates a re-sent offer carries in its SDP: they would start the very
+    // checks that are being held, and they all come by trickle as well.
+    const holdingIce = (conn.holdingIceSince !== undefined);
+    await peerConnection.setRemoteDescription((holdingIce && offer.sdp)
+      ? { type: offer.type, sdp: sdpWithoutCandidates(offer.sdp) }
+      : offer);
 
     // Record this offer's SDP origin so a later retransmission of the SAME
     // offer (client-side retry watchdog) can be reliably recognized as a
@@ -2839,8 +2975,11 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
 
     // Flush any ICE candidates that arrived before this offer was applied.
     // They were buffered in handleClientCandidate() because addIceCandidate()
-    // requires a remote description to succeed.
-    await flushPendingCandidates(conn);
+    // requires a remote description to succeed. Not while ICE is held: then
+    // they wait for releaseIceHold().
+    if (!holdingIce) {
+      await flushPendingCandidates(conn);
+    }
 
     // Create and send answer
     // NOTE: Existing tracks from other clients are added AFTER the answer,
@@ -2877,7 +3016,12 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     // send goes to the background and confirmation only drives the answer
     // retry watcher (see sendAnswerInBackground).
     clearAnswerRetry(clientAddr);
-    sendAnswerInBackground(clientAddr, answer);
+    // A new connection's answer waits briefly for our candidates (see
+    // ANSWER_GATHERING_WAIT_MS). One on a connected transport has none to wait
+    // for, and nothing to gain from the delay.
+    sendAnswerInBackground(clientAddr, answer, {
+      awaitGathering: (peerConnection.connectionState !== 'connected'),
+    });
 
     clearNegotiationRetry(clientAddr);
 
@@ -3149,8 +3293,13 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
       return;
     }
 
-    if (!clientConn.peerConnection.remoteDescription) {
+    if (!clientConn.peerConnection.remoteDescription || (clientConn.holdingIceSince !== undefined)) {
       clientConn.pendingCandidates.push(candidate);
+      return;
+    }
+    // Of a connection the client has since replaced, delivered late (see
+    // isCandidateOfAnotherPc).
+    if (isCandidateOfAnotherPc(candidate, clientConn.peerConnection.remoteDescription.sdp)) {
       return;
     }
 
@@ -3172,7 +3321,11 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     }
     console.log(`[Host] Flushing ${clientConn.pendingCandidates.length} buffered ICE candidate(s) from ${clientConn.clientAddr}`);
     const pending = clientConn.pendingCandidates.splice(0);
+    const remoteSdp = clientConn.peerConnection.remoteDescription?.sdp;
     for (const candidate of pending) {
+      if (isCandidateOfAnotherPc(candidate, remoteSdp)) {
+        continue;
+      }
       try {
         await clientConn.peerConnection.addIceCandidate(candidate);
       } catch (err) {
@@ -3441,6 +3594,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
       // removal and leave an eternal "about to start" tile at every peer.
       console.log(`[Host] Removing ghost client ${clientAddr} (no active connection)`);
       clearClientConnectDeadline(clientAddr);
+      clearIceHoldTimer(clientAddr);
       clearReconnectHintTimer(clientAddr);
       reconnectHintSent.delete(clientAddr);
       // The 'participant-left' below takes the tile down for everyone, so the
@@ -3473,6 +3627,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
     disposeAnswerRetry(clientAddr);
     clearPendingNegotiate(clientAddr);
     clearClientConnectDeadline(clientAddr);
+    clearIceHoldTimer(clientAddr);
     earlyClientCandidates.delete(clientAddr);
 
     // Stop any pending/sent reconnecting hint, and any standing re-join
@@ -3653,6 +3808,7 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
 
     for (const clientAddr of [...connectDeadlineTimers.keys()]) {
       clearClientConnectDeadline(clientAddr);
+      clearIceHoldTimer(clientAddr);
     }
     for (const clientAddr of [...streamInfoBatchers.keys()]) {
       clearStreamInfoStateFor(clientAddr);
@@ -3927,6 +4083,12 @@ export function createHostChannel(params: HostChannelParams): HostWebRTCChannel 
         break;
       case 'stream-state-changed':
         handleStreamStateChanged(clientAddr, signal.data as StreamStateInfo);
+        break;
+      case 'answer-applied':
+        releaseIceHold(
+          clientAddr, (signal.data as AnswerAppliedPayload | undefined)?.answerOf,
+          'the client applied the answer',
+        );
         break;
       case 'request-stream-info':
         console.log(`[Host] ${clientAddr} asked for stream mappings to be re-sent`);

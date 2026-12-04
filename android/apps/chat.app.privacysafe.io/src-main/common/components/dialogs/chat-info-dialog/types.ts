@@ -6,3 +6,12 @@ export interface ChatInfoDialogProps {
   isMobileMode?: boolean;
   dialogProps?: Ui3nDialogComponentProps<void>;
 }
+
+/**
+ * The one admin step an admin can take with a member of a group chat, and why
+ * it cannot be taken right now, if it cannot (an i18n key).
+ */
+export interface MemberAdminAction {
+  kind: 'make:admin' | 'remove:admin';
+  disabledReason?: string;
+}

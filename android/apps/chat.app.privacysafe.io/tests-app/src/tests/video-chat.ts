@@ -47,8 +47,12 @@ import {
   createSerialTaskQueue,
   createAudioRelayBridge,
   encodableSenderTrackIds,
+  iceGatheringSettled,
+  iceUfragsOf,
+  isCandidateOfAnotherPc,
   outboundHasLiveTrack,
   sdpDirectionsByMid,
+  sdpWithoutCandidates,
 } from '@video/common/services/webrtc-utils.ts';
 import { createDepartureGate } from '@shared/departure-gate';
 import { isDeliveryStillInFlight } from '@shared/webrtc-signalling';
@@ -173,6 +177,18 @@ function mappingSignalsSentTo(
 // =============================================================================
 // Test Suite 1: Call Initiation & Role Assignment
 // =============================================================================
+
+/**
+ * Waits for a spy's first call. For what the host channel sends in the
+ * background - the answer to a new connection above all, which waits for the
+ * host's ICE gathering before it goes (ANSWER_GATHERING_WAIT_MS).
+ */
+async function untilCalled(spy: jasmine.Spy, maxMs = 4000): Promise<void> {
+  const deadline = Date.now() + maxMs;
+  while ((spy.calls.count() === 0) && (Date.now() < deadline)) {
+    await sleep(50);
+  }
+}
 
 describe(`Video Chat Star Architecture`, () => {
 
@@ -320,6 +336,9 @@ describe(`Video Chat Star Architecture`, () => {
 
       // Act
       await hostChannel.handleClientOffer(CLIENT_A_ADDR, { type: 'offer', sdp: VALID_SDP });
+      // The answer to a new connection goes out once the host's own candidates
+      // are in it, or after ANSWER_GATHERING_WAIT_MS (1.5s) at the latest.
+      await untilCalled(mockSignaling.sendAnswerToClient);
 
       // Assert
       expect(mockSignaling.sendAnswerToClient).toHaveBeenCalledTimes(1);
@@ -2455,6 +2474,97 @@ describe(`Video Chat Star Architecture`, () => {
       expect(sdpDirectionsByMid(undefined).size).toBe(0);
     }, 5000);
 
+    itCond(`tells a candidate of another peer connection by its username fragment`, async () => {
+      const sdp = [
+        'v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0',
+        'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=mid:0', 'a=ice-ufrag:AbCd', 'a=ice-pwd:x',
+        'a=candidate:1 1 udp 2113937151 192.0.2.1 50000 typ host',
+        'a=end-of-candidates', '',
+      ].join('\r\n');
+      expect(Array.from(iceUfragsOf(sdp))).toEqual(['AbCd']);
+      expect(iceUfragsOf(undefined).size).toBe(0);
+      const candidate = 'candidate:1 1 udp 2113937151 192.0.2.1 50000 typ host';
+      expect(isCandidateOfAnotherPc({ candidate, usernameFragment: 'AbCd' }, sdp))
+        .withContext(`gathered by the pc this description is of`)
+        .toBe(false);
+      expect(isCandidateOfAnotherPc({ candidate, usernameFragment: 'ZZZZ' }, sdp))
+        .withContext(`gathered by a pc the peer has since replaced`)
+        .toBe(true);
+      expect(isCandidateOfAnotherPc({ candidate }, sdp))
+        .withContext(`a build that sends no fragment keeps the previous behaviour`)
+        .toBe(false);
+      expect(isCandidateOfAnotherPc({ candidate, usernameFragment: 'ZZZZ' }, undefined))
+        .withContext(`nothing to compare against`)
+        .toBe(false);
+
+      const stripped = sdpWithoutCandidates(sdp);
+      expect(stripped.includes('a=candidate:')).toBe(false);
+      expect(stripped.includes('a=end-of-candidates')).toBe(false);
+      expect(stripped.includes('a=ice-ufrag:AbCd'))
+        .withContext(`everything but the candidates stays`)
+        .toBe(true);
+    }, 5000);
+
+    // The premise of OfferSignalPayload.holdIceForAnswer, checked on real
+    // connections: a pc that has the peer's description but none of its
+    // candidates neither fails nor gives up, however long - here well past the
+    // ~15s after which ICE fails a transport whose checks get no response - and
+    // connects as soon as the candidates are handed to it.
+    itCond(`a connection held without the peer's candidates outlasts ICE's own patience and then connects`, async () => {
+      const config: RTCConfiguration = { iceServers: [], bundlePolicy: 'max-bundle' };
+      const clientPc = new RTCPeerConnection(config);
+      const hostPc = new RTCPeerConnection(config);
+      const clientCandidates: RTCIceCandidateInit[] = [];
+      clientPc.onicecandidate = ({ candidate }) => {
+        if (candidate) {
+          clientCandidates.push(candidate.toJSON());
+        }
+      };
+      try {
+        clientPc.createDataChannel('bootstrap');
+        await clientPc.setLocalDescription();
+        await iceGatheringSettled(clientPc, 3000);
+        // A re-sent offer carries candidates in its SDP; the host takes them out.
+        const offer = clientPc.localDescription!;
+        expect(offer.sdp.includes('a=candidate:'))
+          .withContext(`the fixture: an offer sent after gathering has candidates in it`)
+          .toBe(true);
+        await hostPc.setRemoteDescription({ type: 'offer', sdp: sdpWithoutCandidates(offer.sdp) });
+        await hostPc.setLocalDescription(await hostPc.createAnswer());
+        const gathered = await iceGatheringSettled(hostPc, 3000);
+        expect(gathered).withContext(`host gathering on loopback`).toBe(true);
+        expect(hostPc.localDescription!.sdp.includes('a=candidate:'))
+          .withContext(`an answer sent after gathering carries the host's candidates`)
+          .toBe(true);
+
+        // The answer is "in flight" for longer than ICE would wait.
+        await sleep(20_000);
+        expect(hostPc.connectionState)
+          .withContext(`held host connection after 20s without the client's candidates`)
+          .not.toBe('failed');
+        expect(hostPc.iceConnectionState).not.toBe('failed');
+
+        // It arrives: the client applies it and checks at once; the host is
+        // told, and is given the candidates it kept back.
+        await clientPc.setRemoteDescription(hostPc.localDescription!);
+        const remoteSdp = hostPc.remoteDescription!.sdp;
+        for (const candidate of clientCandidates) {
+          expect(isCandidateOfAnotherPc(candidate, remoteSdp))
+            .withContext(`the client's own candidates are of the pc the host has the offer of`)
+            .toBe(false);
+          await hostPc.addIceCandidate(candidate);
+        }
+        const deadline = Date.now() + 10_000;
+        while ((hostPc.connectionState !== 'connected') && (Date.now() < deadline)) {
+          await sleep(100);
+        }
+        expect(hostPc.connectionState).toBe('connected');
+      } finally {
+        clientPc.close();
+        hostPc.close();
+      }
+    }, 45000);
+
     itCond(`negotiates an empty slot as sendonly and carries media after replaceTrack`, async () => {
       const clientPc = new RTCPeerConnection({ iceServers: [] });
       const hostPc = new RTCPeerConnection({ iceServers: [] });
@@ -3191,6 +3301,7 @@ describe(`Video Chat Star Architecture`, () => {
         const offer: OfferSignalPayload = { type: 'offer', sdp: offerSdp, relaySlots };
 
         await hostChannel.handleClientOffer(CLIENT_B_ADDR, offer);
+        await untilCalled(mockSignaling.sendAnswerToClient);
 
         const answered = mockSignaling.sendAnswerToClient.calls.allArgs()
         .find(([addr]) => addr === CLIENT_B_ADDR) as [string, RTCSessionDescriptionInit] | undefined;

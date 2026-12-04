@@ -25,8 +25,11 @@ import type { ChatListItemView } from '../../../types/chat.types.ts';
 import type { ChatSummary, UpdateEvent } from '../../../types/services.types.ts';
 import type { ChatSrvEmit, DB, GroupChatDbEntry, MsgDbEntry, OTOChatDbEntry } from '../../types/index.ts';
 import { ObserversSet } from '../../../shared-libs/observer-utils.ts';
+import { makeLogger } from '../../../shared-libs/logger.ts';
 import { chatIdOfChat, chatIdOfMsg, chatViewFromChatDbEntry } from './utils/_chats-related-methods.ts';
 import { msgDbEntryToChatMessageView, msgViewFromDbEntry } from './utils/_msgs-related-methods.ts';
+
+const log = makeLogger('ChatEvents');
 
 export interface ChatEventsBundle {
   /** The emit object passed to sub-modules */
@@ -43,6 +46,8 @@ export interface ChatEventsBundle {
   beginBulkReplay: () => void;
   /** Closes it, and announces the whole change as one 'bulk'/'reload'. */
   endBulkReplay: () => void;
+  /** See ChatSrv.onChatUpdated. */
+  onChatUpdated: (handler: (chat: GroupChatDbEntry | OTOChatDbEntry) => void) => () => void;
 }
 
 /**
@@ -51,6 +56,31 @@ export interface ChatEventsBundle {
  */
 export function createChatEvents(ownAddr: string, data: DB): ChatEventsBundle {
   const observers = new ObserversSet<UpdateEvent>();
+
+  /**
+   * In-process listeners of a chat record changing - the video chat service,
+   * which keeps a running call in step with who is in the chat. Given the
+   * record itself, at once: no view is assembled for them, and a bulk replay
+   * does not swallow the call (see ChatSrv.onChatUpdated).
+   */
+  const chatUpdatedHandlers = new Set<(chat: GroupChatDbEntry | OTOChatDbEntry) => void>();
+
+  function onChatUpdated(
+    handler: (chat: GroupChatDbEntry | OTOChatDbEntry) => void,
+  ): () => void {
+    chatUpdatedHandlers.add(handler);
+    return () => chatUpdatedHandlers.delete(handler);
+  }
+
+  function tellChatUpdatedHandlers(chat: GroupChatDbEntry | OTOChatDbEntry): void {
+    for (const handler of chatUpdatedHandlers) {
+      try {
+        handler(chat);
+      } catch (err) {
+        log.error(`A listener of chat updates failed on chat ${chatIdOfChat(chat).chatId}`, err);
+      }
+    }
+  }
 
   /**
    * Depth of the bulk-replay window. A counter rather than a flag: a restore
@@ -152,14 +182,17 @@ export function createChatEvents(ownAddr: string, data: DB): ChatEventsBundle {
           chatId,
         })),
 
-      updated: (chat: GroupChatDbEntry | OTOChatDbEntry | undefined) =>
-        chat
-          ? emitChatEvent(() => ({
-              updatedEntityType: 'chat',
-              event: 'updated',
-              chat: chatViewOf(chat),
-            }))
-          : undefined,
+      updated: (chat: GroupChatDbEntry | OTOChatDbEntry | undefined) => {
+        if (!chat) {
+          return;
+        }
+        tellChatUpdatedHandlers(chat);
+        emitChatEvent(() => ({
+          updatedEntityType: 'chat',
+          event: 'updated',
+          chat: chatViewOf(chat),
+        }));
+      },
 
       allMsgsRemoved: (chatId: ChatIdObj) =>
         emitChatEvent(() => ({
@@ -223,5 +256,5 @@ export function createChatEvents(ownAddr: string, data: DB): ChatEventsBundle {
     return () => observers.delete(obs);
   }
 
-  return { emit, watch, observers, beginBulkReplay, endBulkReplay };
+  return { emit, watch, observers, beginBulkReplay, endBulkReplay, onChatUpdated };
 }

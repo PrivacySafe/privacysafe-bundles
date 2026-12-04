@@ -152,6 +152,7 @@ export function callInChat({
   notifyUserOnHostEndedCall,
   notifyState,
   onCollisionUnresolved,
+  currentChatPeers,
 }: {
   info: ChatInfoForCall;
   sinkGUIEvents: (event: VideoChatEvent) => void;
@@ -191,6 +192,13 @@ export function callInChat({
    * chat history, on both sides.
    */
   onCollisionUnresolved?: (rival: { hostAddr: string; callSessionId?: string }) => void;
+  /**
+   * Who is in this group chat right now, ourselves excluded; undefined when the
+   * chat is gone. `info.peers` is only who was in it when this call began, and
+   * a chat's members change while a call runs: somebody added then is a member
+   * like any other, and may join (see admitLateMember).
+   */
+  currentChatPeers?: () => ChatInfoForCall['peers'] | undefined;
 }): CallInChat {
   let guiInstance: VideoComponentInstance | undefined = undefined;
   /**
@@ -303,6 +311,12 @@ export function callInChat({
 
   /** Connected clients (for host role) */
   const clients = new Map<string, ClientConnection>();
+
+  /**
+   * We were removed from the chat while this call ran. A client leaving for
+   * that reason is not offered the call again: it is no longer its to join.
+   */
+  let removedFromChat = false;
 
   /** Signal handler for forwarding to GUI */
   let signalHandler: ((peer: string, msg: WebRTCMsg) => void) | null = null;
@@ -927,6 +941,108 @@ export function callInChat({
     }
   }
 
+  /** Tells the call window who is in the chat now, and who has just left it. */
+  function passRosterToWindow(removed: string[]): void {
+    guiInstance?.updateRoster?.(info.peers.map(p => ({ ...p })), removed).catch(err => {
+      log.error(`Failed to pass the changed roster of chat ${info.chatId.chatId} to the call window`, err);
+    });
+  }
+
+  /**
+   * Host only: takes into this call a member of the chat who was not in it when
+   * the call began. From here on it is a peer like the rest - it gets the
+   * heartbeat that offers it the call, and the 'disconnect' that ends it.
+   *
+   * @returns the peer, or undefined when the address is not in the chat.
+   */
+  function admitLateMember(addr: string): ChatInfoForCall['peers'][number] | undefined {
+    if ((role !== 'host') || !info.chatId.isGroupChat || (callStage === 'done')) {
+      return undefined;
+    }
+    const known = info.peers.find(p => areAddressesEqual(p.addr, addr));
+    if (known) {
+      return known;
+    }
+    const member = currentChatPeers?.()?.find(p => areAddressesEqual(p.addr, addr));
+    if (!member) {
+      return undefined;
+    }
+    const peer = { addr: member.addr, name: member.name };
+    info.peers.push(peer);
+    log.info(
+      `[${info.ownAddr}] Admitting ${peer.addr} to the call in chat ${info.chatId.chatId}: `
+        + `it was added to the chat after the call began`,
+    );
+    passRosterToWindow([]);
+    return peer;
+  }
+
+  /**
+   * The chat's members changed while this call runs.
+   *
+   * Someone added becomes a peer of the call: the host offers it the call with
+   * its heartbeat, and every window reserves room for it. Someone removed is
+   * taken out of the call by the host - being in the chat is what entitles one
+   * to be in its call. And when it is we who were removed, the call ends here:
+   * for a client without the offer to join again, for the host for everyone.
+   */
+  function noteChatMembers(peersNow: ChatInfoForCall['peers'], ownStillMember: boolean): void {
+    if ((callStage === 'done') || !info.chatId.isGroupChat || !role) {
+      return;
+    }
+    if (!ownStillMember) {
+      log.info(
+        `[${info.ownAddr}] Removed from chat ${info.chatId.chatId} during its call; `
+          + `ending the call here (role: ${role})`,
+      );
+      removedFromChat = true;
+      endCallInGUI().catch(err => {
+        log.error(`Failed to end the call in chat ${info.chatId.chatId} on being removed from it`, err);
+      });
+      return;
+    }
+    const removed = info.peers
+      .filter(p => !peersNow.some(n => areAddressesEqual(n.addr, p.addr)))
+      .map(p => p.addr);
+    const added = peersNow.filter(n => !info.peers.some(p => areAddressesEqual(p.addr, n.addr)));
+    if ((removed.length === 0) && (added.length === 0)) {
+      return;
+    }
+    // The host of the call we are in was removed: its own device ends the call
+    // for everyone, and that is what this client acts on, as on any other end.
+    for (const addr of removed) {
+      const at = info.peers.findIndex(p => areAddressesEqual(p.addr, addr));
+      if (at >= 0) {
+        info.peers.splice(at, 1);
+      }
+      if (role === 'host') {
+        const key = Array.from(clients.keys()).find(k => areAddressesEqual(k, addr));
+        if (key !== undefined) {
+          clients.delete(key);
+        }
+        for (const answered of Array.from(peersThatAnswered)) {
+          if (areAddressesEqual(answered, addr)) {
+            peersThatAnswered.delete(answered);
+          }
+        }
+      }
+    }
+    for (const peer of added) {
+      info.peers.push({ addr: peer.addr, name: peer.name });
+      if (role === 'host') {
+        clients.set(peer.addr, { addr: peer.addr, name: peer.name, isConnected: false });
+      }
+    }
+    log.info(
+      `[${info.ownAddr}] Members of chat ${info.chatId.chatId} changed during its call `
+        + `(role: ${role}): added ${added.map(p => p.addr).join(', ') || 'none'}; `
+        + `removed ${removed.join(', ') || 'none'}`,
+    );
+    // The window of the host is what disconnects a removed client: it holds
+    // the connection, and tells both that client and everyone else.
+    passRosterToWindow(removed);
+  }
+
   /**
    * Host only: another call ran into this one and lost the tie-break, so its
    * host is expected to come in as a client. If it does not - a build that
@@ -939,6 +1055,10 @@ export function callInChat({
       return;
     }
     collisionRival = rivalHostAddr;
+    // The rival may be a member added after this call began, who for that very
+    // reason never heard of it and started its own. It is expected as a client
+    // now, so it has to be a peer of this call before its first signal.
+    admitLateMember(rivalHostAddr);
     collisionTimer = setTimeout(() => {
       collisionTimer = undefined;
       if ((callStage !== 'calling')
@@ -1020,7 +1140,7 @@ export function callInChat({
     // (the host cannot re-join its own call), the chat is a group one (in 1-1
     // the call is over when either side leaves), and we were not told to leave.
     const endState = (!silent && (role === 'client') && hostAddr && info.chatId.isGroupChat
-      && !hostEndAnnounced && !receivedDisconnect)
+      && !hostEndAnnounced && !receivedDisconnect && !removedFromChat)
       ? { kind: 'rejoinable' as const, hostAddr }
       : (hostEndAnnounced
         ? { kind: 'ended-by-host' as const, hostAddr: hostAddr ?? undefined }
@@ -1411,12 +1531,22 @@ export function callInChat({
       // already verified in handleIncomingWebRTCMsg(), and the original
       // clients list was built from info.peers — so re-register the client
       // if it is a known chat peer.
-      const peer = info.peers.find(p => areAddressesEqual(p.addr, clientAddr));
-      if (!peer) {
-        log.warn(`Host received signal from unknown client: ${clientAddr}. Known clients: ${Array.from(clients.keys()).join(', ')}`);
-        return false;
+      let peer = info.peers.find(p => areAddressesEqual(p.addr, clientAddr));
+      if (peer) {
+        log.debug(`Re-registering re-joining client: ${clientAddr}`);
+      } else {
+        // Not somebody this call was offered to. That used to be the end of it,
+        // and it was wrong for a member added to the chat after the call began:
+        // in the call of 2026-12-02 such a member started a call of its own,
+        // lost the collision to this one, came in as a client as it should -
+        // and had its every signal dropped here for three minutes, until the
+        // call was ended and started again for its sake.
+        peer = admitLateMember(clientAddr);
+        if (!peer) {
+          log.warn(`Host received signal from unknown client: ${clientAddr}. Known clients: ${Array.from(clients.keys()).join(', ')}`);
+          return false;
+        }
       }
-      log.debug(`Re-registering re-joining client: ${clientAddr}`);
       client = { addr: peer.addr, name: peer.name, isConnected: false };
       clients.set(clientAddr, client);
     }
@@ -1627,6 +1757,7 @@ export function callInChat({
     yieldToRivalCall,
     switchToClientOf,
     noteCollisionWon,
+    noteChatMembers,
     getStartedAt: () => startedAt,
     isEstablished: () => (peersThatAnswered.size > 0),
     hasPeer,

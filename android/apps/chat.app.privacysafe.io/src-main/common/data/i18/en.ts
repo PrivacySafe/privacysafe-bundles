@@ -524,6 +524,16 @@ export const en = {
         menu: {
           make_admin: 'Make an Admin',
           remove_admin: 'Remove from Admin',
+          actions: 'Member actions',
+          disabled: {
+            pending: 'Available once the member accepts the invitation',
+            only_admin: 'A chat needs at least one admin',
+          },
+          confirm_self_remove: {
+            title: 'Remove your admin rights?',
+            text: 'You will no longer be able to add or remove members or change admins in this chat. Only another admin can give the rights back.',
+          },
+          error: 'Could not change the admin rights of {user}',
         },
       },
     },
@@ -541,7 +551,6 @@ export const en = {
         // person and not the chat: its id said nothing to anybody.
         already_admin: '{user} is already an admin in this chat',
         already_not_admin: '{user} is not an admin in this chat',
-        only_admin: '{user} is the only admin of this chat and cannot be removed from admins',
       },
     },
     notification: {

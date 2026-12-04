@@ -236,6 +236,28 @@ export function registerDeliveredInviteHandler(
 }
 
 /**
+ * UI-level handler for members having been removed from the chat during the
+ * call. Set by use-in-calls, for the reason given below for re-join notices:
+ * disconnecting a client is the host channel's work.
+ */
+let removedMembersHandler: ((removed: string[]) => void) | undefined;
+
+/**
+ * Register UI-level handler for members removed from the chat. Returns
+ * unregister. Called from use-in-calls when call page is active.
+ */
+export function registerRemovedMembersHandler(
+  handler: (removed: string[]) => void,
+): () => void {
+  removedMembersHandler = handler;
+  return () => {
+    if (removedMembersHandler === handler) {
+      removedMembersHandler = undefined;
+    }
+  };
+}
+
+/**
  * UI-level handler for a peer announcing its return to the call (host side).
  * Set by use-in-calls, which is where the host channel lives - the store keeps
  * only the *signalling* channel, and announcing a re-join needs the host
@@ -510,6 +532,27 @@ export function useVideoChatSrv(): VideoChatComponent {
   }
 
   /**
+   * The chat's members changed during the call (see
+   * VideoChatComponent.updateRoster).
+   *
+   * No handler for the removed ones is a legitimate state, as for the re-join
+   * notice above: on the media setup screen nobody is connected yet, and the
+   * roster alone - set either way - is what the call page will start from.
+   */
+  async function updateRoster(
+    peers: { addr: string; name: string }[], removed: string[],
+  ): Promise<void> {
+    log.info(
+      `Roster of the chat changed: ${peers.length} peer(s) now, `
+        + `removed ${removed.join(', ') || 'none'}`,
+    );
+    streamsStore.setExpectedPeers(peers);
+    if (removed.length > 0) {
+      removedMembersHandler?.(removed);
+    }
+  }
+
+  /**
    * Our call lost a collision with another one started in this chat at the same
    * moment, and the background has already made this call a client of that
    * one. Here the window follows, without closing.
@@ -594,6 +637,7 @@ export function useVideoChatSrv(): VideoChatComponent {
       chat.value!.callSessionId,
       chat.value!.rtcConfig,
     );
+    streamsStore.hostSignalDelayMs = chat.value!.hostSignalDelayMs;
     // Set participant count for video quality tier selection
     if (chat.value!.participantCount !== undefined) {
       streamsStore.participantCount = chat.value!.participantCount;
@@ -628,6 +672,7 @@ export function useVideoChatSrv(): VideoChatComponent {
     notifyOfDeliveredSignal,
     notifyOfRejoiningPeer,
     switchToClientOf,
+    updateRoster,
     watchRequests,
     notifyBkgrndInstanceOnCallStart,
   };

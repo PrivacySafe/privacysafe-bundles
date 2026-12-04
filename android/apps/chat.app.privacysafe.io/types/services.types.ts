@@ -445,6 +445,17 @@ export interface VideoChatComponent {
   switchToClientOf(target: { hostAddr: string; callSessionId?: string }): Promise<void>;
 
   /**
+   * The members of the chat changed while this call runs. `peers` is everyone
+   * in the chat now, ourselves excluded - it replaces the roster this window
+   * was started with (ChatInfoForCall.peers), so that a member added during
+   * the call has a name and a relay slot reserved when it joins. `removed` are
+   * those just taken out of the chat: the HOST's window disconnects each of
+   * them from the call, telling both them and everyone else; a client's window
+   * only forgets them, and learns of the departure from the host.
+   */
+  updateRoster(peers: { addr: string; name: string }[], removed: string[]): Promise<void>;
+
+  /**
    * This absorbs different requests from video to gui component, reusing
    * single service connection.
    * @param obs for requests and events from video component to background
@@ -524,4 +535,12 @@ export interface ChatInfoForCall {
    * Defaults to peers.length + 1 if not provided.
    */
   participantCount?: number;
+  /**
+   * For a client: how late the host's latest 'start' or heartbeat reached this
+   * device, in ms by the host's own stamp. The window decides by it whether to
+   * ask the host to hold its ICE checks until its answer has arrived (see
+   * OfferSignalPayload.holdIceForAnswer in src-video). Absent when nothing of
+   * the host was seen lately.
+   */
+  hostSignalDelayMs?: number;
 }

@@ -234,6 +234,7 @@ export async function chatService(
     restoreBackupArchive: backupSrv.restoreBackupArchive,
     watch,
     onIncomingCallSysMsg: incoming.onIncomingCallSysMsg,
+    onChatUpdated: ctx.onChatUpdated,
   };
 
   // A change of the blacklist leaves its mark in the chats of the contact it

@@ -186,6 +186,7 @@ function onClickRight() {
   position: relative;
   min-width: 48px;
   display: flex;
+  column-gap: var(--spacing-xs);
   justify-content: flex-end;
   align-items: center;
 }

@@ -462,52 +462,64 @@ export function useWebRtcCallbacks(params: UseWebRtcCallbacksParams) {
     streams.addRemoteParticipant(clientAddr, clientName);
     applyPeerStatus(clientAddr, 'establishing');
 
+    // The others' mic/cam states are owed to this client, but not now: see
+    // sendInitialStreamStates.
+    awaitingInitialStreamStates.add(clientAddr);
+  }
+
+  /**
+   * Clients whose first offer was answered and who have not yet been told the
+   * mic/cam state of everyone else.
+   */
+  const awaitingInitialStreamStates = new Set<string>();
+
+  // The signalling data channel opens with the connection, a moment after it.
+  // Given that moment, the states below ride it and cost ASMail nothing.
+  const INITIAL_STREAM_STATES_DELAY_MS = 700;
+
+  /**
+   * Tells a client that has just connected the mic/cam state of everyone
+   * already in the call.
+   *
+   * This used to go out the moment the client's first offer was answered: one
+   * ASMail message per participant, queued for the client next to the answer
+   * and ahead of our candidates. A client on a slow path gets its messages one
+   * every few seconds, and in the call of 2026-12-02 five of these stood
+   * between the answer and the candidates it could do nothing without. None of
+   * it is needed before there is a connection - there is no tile to put a
+   * muted mark on - and once there is, it travels the data channel.
+   *
+   * The broadcast that went with it is gone altogether: it told everyone else
+   * the HOST's mic/cam state under the new client's address. The client's own
+   * state reaches them from the client (handleStreamStateChanged in
+   * host-channel.ts), as it always did.
+   */
+  function sendInitialStreamStates(clientAddr: string): void {
     const signalingChannel = streams.hostSignalingChannel;
-    if (signalingChannel) {
-      for (const [addr, participant] of streams.remoteParticipants.entries()) {
-        if (addr === clientAddr) { continue; }
-        // Skip peers without media yet (e.g. seeded 'invited' roster entries) —
-        // otherwise the new client is told a fabricated mic/cam state for them.
-        if (!participant.stream) { continue; }
-
-        const state = {
-          audio: !participant.audioMuted,
-          video: !participant.videoMuted,
-        };
-
-        signalingChannel
-          .sendSignalToClient(clientAddr, {
-            type: 'stream-state-changed',
-            fromAddr: addr,
-            toAddr: clientAddr,
-            data: state,
-          })
-          .catch((err: unknown) => {
-            console.error(`[useInCalls] Failed to send initial stream state to ${clientAddr}:`, err);
-          });
-
-        console.log(`[useInCalls] Sent initial stream state of ${addr} to new client ${clientAddr}`);
-      }
-
-      const newClientState = {
-        audio: streams.isMicOn,
-        video: streams.isCamOn,
-      };
+    if (!signalingChannel || !streams.getParticipant(clientAddr)) {
+      return;
+    }
+    for (const [addr, participant] of streams.remoteParticipants.entries()) {
+      if (addr === clientAddr) { continue; }
+      // Skip peers without media yet (e.g. seeded 'invited' roster entries) —
+      // otherwise the new client is told a fabricated mic/cam state for them.
+      if (!participant.stream) { continue; }
 
       signalingChannel
-        .broadcastSignal(
-          {
-            type: 'stream-state-changed',
-            fromAddr: clientAddr,
-            data: newClientState,
+        .sendSignalToClient(clientAddr, {
+          type: 'stream-state-changed',
+          fromAddr: addr,
+          toAddr: clientAddr,
+          data: {
+            audio: !participant.audioMuted,
+            video: !participant.videoMuted,
           },
-          clientAddr,
-        )
+        })
         .catch((err: unknown) => {
-          console.error(`[useInCalls] Failed to broadcast new client state:`, err);
+          console.error(`[useInCalls] Failed to send initial stream state to ${clientAddr}:`, err);
         });
 
-      console.log(`[useInCalls] Broadcasted new client ${clientAddr} state to all others`);
+      console.log(`[useInCalls] Sent initial stream state of ${addr} to new client ${clientAddr}`);
     }
   }
 
@@ -518,6 +530,7 @@ export function useWebRtcCallbacks(params: UseWebRtcCallbacksParams) {
    */
   function handleClientDisconnected(clientAddr: string): void {
     console.log(`[useInCalls] Client disconnected: ${clientAddr}`);
+    awaitingInitialStreamStates.delete(clientAddr);
     const displayName = getContactName(clientAddr);
     streams.removeRemoteParticipant(clientAddr);
 
@@ -744,6 +757,9 @@ export function useWebRtcCallbacks(params: UseWebRtcCallbacksParams) {
    */
   function handleClientConnectionStateChange(clientAddr: string, state: ConnectionStatus): void {
     applyPeerStatus(clientAddr, state);
+    if ((state === 'connected') && awaitingInitialStreamStates.delete(clientAddr)) {
+      setTimeout(() => sendInitialStreamStates(clientAddr), INITIAL_STREAM_STATES_DELAY_MS);
+    }
   }
 
   /**

@@ -95,7 +95,7 @@ export async function videoChatService(
       collisions.reportFailedCallCollision(chatId, rival, ownSessionId)
     ),
   });
-  const { createAndRegisterCall } = registry;
+  const { createAndRegisterCall, groupPeersOf } = registry;
   const ownDevices = makeOwnDevices(ctx, inbox);
   const { sendRejoinNotice } = ownDevices;
   const collisions = makeCallCollisions(ctx, inbox, history, registry, { joinOrDismissCallInRoom });
@@ -554,6 +554,24 @@ export async function videoChatService(
     hasAnyCallSignalling,
   };
 
+  /**
+   * Keeps a running group call in step with who is in its chat: a member added
+   * during the call may join it, a member removed is taken out of it (see
+   * noteChatMembers in utils/call.ts). Every change of a chat's record comes
+   * through here, so the common case - no call in that chat - is one lookup.
+   */
+  const stopChatUpdateWatching = chatSrv.onChatUpdated(chat => {
+    if (!('members' in chat) || !chat.members) {
+      return;
+    }
+    const call = calls.get(chatIdToString({ isGroupChat: true, chatId: chat.chatId }));
+    if (!call?.noteChatMembers) {
+      return;
+    }
+    const ownStillMember = Object.keys(chat.members).some(addr => areAddressesEqual(addr, ownAddr));
+    call.noteChatMembers(groupPeersOf(chat.members), ownStillMember);
+  });
+
   // IPC exposure is NOT done here: it must happen at the very start of the
   // component (see index.ts), long before this service can be constructed.
 
@@ -562,6 +580,7 @@ export async function videoChatService(
     clearInterval(heartbeatCleanupTimer);
     clearTimeout(startupPurgeTimer);
     stopCallSysMsgWatching();
+    stopChatUpdateWatching();
   }
 
   return {

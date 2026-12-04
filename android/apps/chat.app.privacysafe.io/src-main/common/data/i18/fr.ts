@@ -525,6 +525,16 @@ export const fr = {
         menu: {
           make_admin: 'Nommer administrateur',
           remove_admin: 'Retirer le rôle d’administrateur',
+          actions: 'Actions sur le membre',
+          disabled: {
+            pending: 'Disponible une fois l’invitation acceptée par le membre',
+            only_admin: 'Un chat doit avoir au moins un administrateur',
+          },
+          confirm_self_remove: {
+            title: 'Renoncer à vos droits d’administrateur ?',
+            text: 'Vous ne pourrez plus ajouter ni retirer de membres, ni changer les administrateurs de ce chat. Seul un autre administrateur pourra vous rendre ces droits.',
+          },
+          error: 'Impossible de modifier les droits d’administrateur de {user}',
         },
       },
     },
@@ -542,7 +552,6 @@ export const fr = {
         // person and not the chat: its id said nothing to anybody.
         already_admin: '{user} est déjà administrateur de ce chat',
         already_not_admin: '{user} n’est pas administrateur de ce chat',
-        only_admin: '{user} est le seul administrateur de ce chat et ne peut pas être retiré des administrateurs',
       },
     },
     notification: {

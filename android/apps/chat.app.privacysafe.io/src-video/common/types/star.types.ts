@@ -95,7 +95,8 @@ export type StarSignalType =
   | 'stream-sender-infos'  // Batched mappings: one ASMail msg per batch (host -> client)
   | 'request-stream-info'  // Ask the host to re-send all stream mappings (client -> host)
   | 'disconnect'      // Graceful disconnect notification
-  | 'dropped';        // Host gave up on this client's link; call continues, rejoin welcome
+  | 'dropped'         // Host gave up on this client's link; call continues, rejoin welcome
+  | 'answer-applied'; // Client applied the host's answer; the host may start ICE (client -> host)
 
 /**
  * SDP origin (`o=` line: sessionId + version) of the offer an answer replies
@@ -112,7 +113,22 @@ export interface AnswerToRef {
 }
 
 /** An SDP answer payload, optionally correlated with the offer it answers. */
-export type AnswerSignalPayload = RTCSessionDescriptionInit & { answerTo?: AnswerToRef };
+export type AnswerSignalPayload = RTCSessionDescriptionInit & {
+  answerTo?: AnswerToRef;
+  /**
+   * The host is holding its connectivity checks until the client says it has
+   * applied this answer (see OfferSignalPayload.holdIceForAnswer), and expects
+   * 'answer-applied' in return. Absent from a host that does not hold - an
+   * older build, or one that was not asked to.
+   */
+  awaitsApplied?: boolean;
+};
+
+/** What 'answer-applied' carries: which answer the client has applied. */
+export interface AnswerAppliedPayload {
+  /** Session id of the answer's own "o=" line - the host pc that made it. */
+  answerOf?: string;
+}
 
 /**
  * One relay slot a client reserved in its offer: an m-line it will only ever
@@ -147,6 +163,23 @@ export interface RelaySlotDeclaration {
  */
 export type OfferSignalPayload = RTCSessionDescriptionInit & {
   relaySlots?: RelaySlotDeclaration[];
+  /**
+   * Asks the host not to start connectivity checks until this client reports
+   * the answer applied ('answer-applied').
+   *
+   * ICE gives up after some 15s without a response, and both ends have to be
+   * checking in that time. The host starts as it answers; the client only once
+   * the answer has reached it. In the call of 2026-12-02 that took a client on
+   * a mobile link 20-90s, every time: the host had failed and closed its
+   * connection before the client sent its first check, six attempts in a row,
+   * with two different hosts - the two windows never overlapped once.
+   *
+   * It is the client that asks, because it is the client that knows: it sees
+   * how late the host's signals reach it. Holding always would only move the
+   * fault to the opposite case - a host whose own inbound path is the slow one
+   * would get the client's word after the client's window had closed.
+   */
+  holdIceForAnswer?: boolean;
 };
 
 /**
@@ -391,7 +424,7 @@ export interface HostWebRTCChannel {
    * which made callers - including a spec asserting on getClientCount() right
    * after the call - look at the state before the removal had happened.
    */
-  removeClient(clientAddr: string): Promise<void>;
+  removeClient(clientAddr: string, opts?: { notifyDropped?: boolean }): Promise<void>;
   /**
    * Whether a 'disconnect' stamped `sentAt` describes a connection this client
    * has already replaced — i.e. it was sent before the pc now serving them was
@@ -734,6 +767,14 @@ export interface ClientChannelParams {
    */
   reservedPeers?: () => string[];
   /**
+   * How late the host's last signal reached this device before this channel
+   * was made, in ms, as the background measured it on the 'start' or heartbeat
+   * that led here. The channel's first offer goes out before the host has sent
+   * it anything, so this is all it has to decide by whether to ask the host to
+   * hold its connectivity checks (see OfferSignalPayload.holdIceForAnswer).
+   */
+  initialHostSignalDelayMs?: number;
+  /**
    * A slot's track stopped belonging to `fromAddr` — the host handed that
    * m-line to someone else. Unlike an ordinary relay stream, a slot's msid is
    * fixed for the life of the connection, so the only way a viewer can follow a
@@ -835,6 +876,12 @@ export interface ClientConnection {
    * candidate errors and avoids re-sending them over ASMail.
    */
   pendingCandidates: RTCIceCandidateInit[];
+  /**
+   * The client asked for connectivity checks to wait until it has applied our
+   * answer (see OfferSignalPayload.holdIceForAnswer): until then its candidates
+   * stay in pendingCandidates. Set with the time the hold began.
+   */
+  holdingIceSince?: number;
   /** DataChannel for low-latency SDP signaling (host→client).
    * Once open, offer/answer/candidate bypass ASMail entirely. */
   signalingDataChannel: RTCDataChannel | null;

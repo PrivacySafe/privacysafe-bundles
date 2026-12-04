@@ -38,6 +38,10 @@ export function startedAtOf(webrtcMsg: WebRTCMsg): number | undefined {
   return (typeof data?.startedAt === 'number') ? data.startedAt : undefined;
 }
 
+// A reading of the host's signal delay older than this says nothing about the
+// path now (see hostSignalDelays below).
+const HOST_SIGNAL_DELAY_SHELF_LIFE_MS = 3 * 60_000;
+
 /**
  * Creation of call objects: the one place a CallInChat is made, entered into
  * `calls` and wired to the rest of the service, and the incoming call that
@@ -60,7 +64,7 @@ export function makeCallRegistry(
   },
 ) {
   const {
-    ownAddr, localDataStore, sessions, calls, pendingSignals, signalsLeftInInbox,
+    ownAddr, chatSrv, localDataStore, sessions, calls, pendingSignals, signalsLeftInInbox,
     answeredAsInCall, collisionNoticesSent, sinkGUIEvents,
   } = ctx;
   const { rememberSignalLeftInInbox, drainPendingSignals } = inbox;
@@ -71,6 +75,35 @@ export function makeCallRegistry(
    * `ChatInfoForCall`: STUN/TURN details, credentials among them, belong to this
    * instance and not to a window's bundle (see ice-config.ts).
    */
+  /**
+   * How late the latest signal of a call's host reached this device, by chat
+   * (see ChatInfoForCall.hostSignalDelayMs). Written on every 'start' and
+   * heartbeat, read when a call window is made.
+   */
+  const hostSignalDelays = new Map<string, { delayMs: number; at: number }>();
+
+  function noteHostSignalDelay(chatId: ChatIdObj, delayMs: number): void {
+    hostSignalDelays.set(chatIdToString(chatId), { delayMs, at: Date.now() });
+  }
+
+  function recentHostSignalDelay(chatId: ChatIdObj): number | undefined {
+    const seen = hostSignalDelays.get(chatIdToString(chatId));
+    return (seen && ((Date.now() - seen.at) <= HOST_SIGNAL_DELAY_SHELF_LIFE_MS))
+      ? seen.delayMs
+      : undefined;
+  }
+
+  /**
+   * Everyone in a group chat but ourselves, as a call names its peers. Takes
+   * the members alone, so that it serves the record of a chat that has just
+   * changed as well as one looked up.
+   */
+  function groupPeersOf(members: Record<string, unknown>): ChatInfoForCall['peers'] {
+    return Object.keys(members)
+      .filter(addr => !areAddressesEqual(addr, ownAddr))
+      .map(addr => ({ addr, name: nameFromAddr(addr) }));
+  }
+
   async function chatInfoForNewCall(
     chat: ChatDbEntry,
     chatId: ChatIdObj,
@@ -80,9 +113,7 @@ export function makeCallRegistry(
     callSessionId?: string,
   ): Promise<ChatInfoForCall> {
     const peers = chat.isGroupChat
-      ? Object.keys(chat.members)
-          .filter(addr => !areAddressesEqual(addr, ownAddr))
-          .map(addr => ({ addr, name: nameFromAddr(addr) }))
+      ? groupPeersOf(chat.members)
       : [{ addr: chat.peerAddr, name: chat.name }];
 
     return {
@@ -97,6 +128,7 @@ export function makeCallRegistry(
       hostAddr,
       callSessionId,
       participantCount: peers.length + 1,
+      hostSignalDelayMs: recentHostSignalDelay(chatId),
     };
   }
 
@@ -127,6 +159,10 @@ export function makeCallRegistry(
     );
     const call = callInChat({
       info: callInfo,
+      currentChatPeers: () => {
+        const chatNow = chatSrv.findChatEntry(chatId);
+        return (chatNow?.isGroupChat ? groupPeersOf(chatNow.members) : undefined);
+      },
       sinkGUIEvents,
       notifyUserOnHostEndedCall,
       notifyState: state => {
@@ -283,6 +319,7 @@ export function makeCallRegistry(
     // the shell for the incoming-call UI. If both are there and no buttons showed
     // up, the fault is past this service - in the command's route into the chat
     // list (see the matching line in useChatView.ts).
+    noteHostSignalDelay(chatId, Date.now() - webrtcMsg.id);
     log.info(
       `[${ownAddr}] Incoming call in chat ${chatId.chatId} (isGroup: ${chatId.isGroupChat}) `
         + `from ${peer}, session ${webrtcMsg.callSessionId ?? 'n/a'}, `
@@ -339,6 +376,8 @@ export function makeCallRegistry(
     chatInfoForNewCall,
     createAndRegisterCall,
     handleIncomingCall,
+    groupPeersOf,
+    noteHostSignalDelay,
   };
 }
 

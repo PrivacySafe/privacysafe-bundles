@@ -99,7 +99,7 @@ export function makeIncomingSignals(
   const {
     readRequestStart, requestStartRetransmission, relayBeatToOwnDevices, handleCallHandledElsewhere,
   } = ownDevices;
-  const { handleIncomingCall } = registry;
+  const { handleIncomingCall, noteHostSignalDelay } = registry;
   const { resolveCallCollision, handleCallCollisionNotice } = collisions;
 
   /**
@@ -543,6 +543,11 @@ export function makeIncomingSignals(
       const beatFrom = isRelayedToUs ? callHostAddr : sender;
       const verdict = sessions.admitsHeartbeat(chatId, beatFrom, sessionId, msgAge, now);
       if (verdict === 'accept') {
+        // A relayed beat took a detour through a device of ours, and says
+        // nothing of how long the host's own signals take to get here.
+        if (!isRelayedToUs && (msgAge.fromSenderClock > 0)) {
+          noteHostSignalDelay(chatId, msgAge.fromSenderClock);
+        }
         if (sessions.noteHeartbeat(chatId, callHostAddr, sessionId, now)) {
           log.info(
             `[${ownAddr}] Call in chat ${chatId.chatId} may be joined, `

@@ -62,6 +62,7 @@ export interface ChatSrvCtx {
   readonly watch: ChatEvents['watch'];
   readonly beginBulkReplay: ChatEvents['beginBulkReplay'];
   readonly endBulkReplay: ChatEvents['endBulkReplay'];
+  readonly onChatUpdated: ChatEvents['onChatUpdated'];
 
   readonly syncActivity: SyncActivityTracker;
   readonly resyncCtx: ResyncCtx;
@@ -96,7 +97,7 @@ export async function createChatSrvCtx({
   const filesStore = await fileStoreService();
   const appSettings = new AppSettings();
 
-  const { emit: emitEventAfterAction, watch, beginBulkReplay, endBulkReplay } =
+  const { emit: emitEventAfterAction, watch, beginBulkReplay, endBulkReplay, onChatUpdated } =
     createChatEvents(ownAddr, data);
 
   function getAppDeviceId() {
@@ -252,6 +253,7 @@ export async function createChatSrvCtx({
     watch,
     beginBulkReplay,
     endBulkReplay,
+    onChatUpdated,
     syncActivity,
     resyncCtx,
     getAppDeviceId,

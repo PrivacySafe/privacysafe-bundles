@@ -399,6 +399,18 @@ export interface ChatSrv {
     }) => void,
   ): () => void;
 
+  /**
+   * Reports every change of a chat's record - its members among them - to
+   * another service in this process. Returns an unsubscribe function.
+   *
+   * Not watch(), for the reason given at onIncomingCallSysMsg; and unlike
+   * watch() it is not held back by a bulk replay, because its listener is a
+   * running call, which has to learn that someone was removed from the chat
+   * whichever way that change reached this device: the admin's own action, a
+   * system message from the admin, or a sync from another device of ours.
+   */
+  onChatUpdated(handler: (chat: GroupChatDbEntry | OTOChatDbEntry) => void): () => void;
+
   updateEarlySentMessage({
     chatId,
     chatMessageId,

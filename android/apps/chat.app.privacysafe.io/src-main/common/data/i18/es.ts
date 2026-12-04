@@ -525,6 +525,16 @@ export const es = {
         menu: {
           make_admin: 'Convertir en administrador',
           remove_admin: 'Quitar como administrador',
+          actions: 'Acciones del miembro',
+          disabled: {
+            pending: 'Disponible cuando el miembro acepte la invitación',
+            only_admin: 'El chat necesita al menos un administrador',
+          },
+          confirm_self_remove: {
+            title: '¿Quitarte los derechos de administrador?',
+            text: 'Ya no podrás añadir ni quitar miembros ni cambiar los administradores de este chat. Solo otro administrador podrá devolverte los derechos.',
+          },
+          error: 'No se pudieron cambiar los derechos de administrador de {user}',
         },
       },
     },
@@ -542,8 +552,6 @@ export const es = {
         // person and not the chat: its id said nothing to anybody.
         already_admin: '{user} ya es administrador de este chat',
         already_not_admin: '{user} no es administrador de este chat',
-        only_admin:
-          '{user} es el único administrador de este chat y no se le puede quitar el rol de administrador',
       },
     },
     notification: {
