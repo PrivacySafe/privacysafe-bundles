@@ -16,8 +16,6 @@
 */
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import cloneDeep from 'lodash/cloneDeep';
-import hasIn from 'lodash/hasIn';
 import { SystemSettings, getActiveTheme, type SettingsJSON } from '@/utils/ui-settings';
 import type { Nullable } from '@v1nt1248/3nclient-lib';
 import type { ThemeId } from '@v1nt1248/3nclient-lib/plugins';
@@ -30,7 +28,7 @@ import type {
 } from '@shared/types';
 import { getOperatingSystem, type OperatingSystem } from '@shared/utils/operating-system';
 import { blobFromDataURL } from '@/utils/image-files';
-import { APP_SETTINGS_DEFAULT } from '@shared/constants';
+import { getStorageFolderSettings } from '@shared/constants';
 import { appStorageSrv } from '@/services/services-provider';
 import { useI18n } from 'vue-i18n';
 import { makeLogger, setDebugLogging } from '@shared/utils/logger';
@@ -50,7 +48,8 @@ export const useAppStore = defineStore('app', () => {
   });
   const operatingSystem = ref<OperatingSystem>(getOperatingSystem());
 
-  const appStorageSettings = ref<StorageAppSettings>(cloneDeep(APP_SETTINGS_DEFAULT));
+  const appStorageSettings = ref<StorageAppSettings>(getStorageFolderSettings());
+  const storageSettingsStatus = ref<'loading' | 'retrying' | 'ready' | 'error'>('loading');
   const commonLoading = ref<boolean>(false);
   const { locale } = useI18n();
 
@@ -156,31 +155,49 @@ export const useAppStore = defineStore('app', () => {
     unsubFromConfigWatch = undefined;
   }
 
-  async function getAppStorageSettings(): Promise<StorageAppConfig> {
-    const data = await appStorageSrv.loadConfigFile();
-    if (data) {
-      Object.keys(APP_SETTINGS_DEFAULT).forEach(field => {
-        if (hasIn(data, field)) {
-          appStorageSettings.value[field as keyof StorageAppSettings] = data[field as keyof StorageAppSettings];
-        }
-      });
+  async function readStorageConfig(): Promise<StorageAppConfig> {
+    try {
+      const saved = await appStorageSrv.loadConfigFile();
+      if (!saved) {
+        throw new Error('Cannot read Storage settings');
+      }
+      return saved;
+    } catch (err) {
+      storageSettingsStatus.value = 'error';
+      throw err;
     }
-
-    return {
-      ...appStorageSettings.value,
-      trashFolderName: data?.trashFolderName ?? '',
-    };
   }
 
-  async function setAppStorageSettings<K extends keyof StorageAppSettings>(
-    field: K,
-    value: StorageAppSettings[K],
-  ) {
-    const appStorageConfig = await getAppStorageSettings();
+  async function getAppStorageSettings(): Promise<StorageAppConfig | undefined> {
+    if (storageSettingsStatus.value !== 'loading') {
+      storageSettingsStatus.value = 'retrying';
+    }
+    try {
+      const saved = await readStorageConfig();
+      appStorageSettings.value = getStorageFolderSettings(saved);
+      storageSettingsStatus.value = 'ready';
+      return { ...saved, ...appStorageSettings.value };
+    } catch (err) {
+      log.error('Loading Storage settings failed. ', err);
+    }
+  }
 
-    appStorageSettings.value[field] = value;
-    appStorageConfig[field] = value;
-    await appStorageSrv.saveConfigFile(appStorageConfig);
+  let pendingSettingsWrite = Promise.resolve();
+
+  function setAppStorageSettings(field: keyof ReturnType<typeof getStorageFolderSettings>, value: boolean) {
+    const write = pendingSettingsWrite.then(async () => {
+      if (storageSettingsStatus.value !== 'ready') {
+        throw new Error('Storage settings are unavailable');
+      }
+      const saved = await readStorageConfig();
+      const settings = { ...getStorageFolderSettings(saved), [field]: value };
+      await appStorageSrv.saveConfigFile({ ...saved, ...settings });
+      appStorageSettings.value = settings;
+    });
+    pendingSettingsWrite = write.catch(err => {
+      log.error('Update Storage settings failed. ', err);
+    });
+    return write;
   }
 
   return {
@@ -193,6 +210,7 @@ export const useAppStore = defineStore('app', () => {
     customLogoSrc,
     appWindowSize,
     appStorageSettings,
+    storageSettingsStatus,
     commonLoading,
     getAppVersion,
     getConnectivityStatus,

@@ -42,6 +42,10 @@
     fsCategories,
     ungroupedFsFolders,
     processedFavoriteFolders,
+    dashboardReady,
+    noAvailableFolders,
+    fsRootsStatus,
+    foldersLoaded,
     displayedFsEntityInfo,
     isFolderSelected,
     selectFolder,
@@ -70,12 +74,19 @@
       (trashFolderSyncStatus.value?.state === 'conflicting' &&
         currentWindowRootFolderId.value === 'user-synced-trash'),
   );
+
+  function reloadApp() {
+    window.location.reload();
+  }
 </script>
 
 <template>
   <div :class="$style.dashboard">
     <div :class="$style.list">
-      <div :class="$style.actions">
+      <div
+        v-if="dashboardReady"
+        :class="$style.actions"
+      >
         <ui3n-menu
           :disabled="!canCreateFolder"
           :offset-y="4"
@@ -137,7 +148,10 @@
         </ui3n-menu>
       </div>
 
-      <div :class="$style.listBody">
+      <div
+        v-if="foldersLoaded"
+        :class="$style.listBody"
+      >
         <custom-scroll-bar>
           <template
             v-for="folder in userFsFolders"
@@ -212,7 +226,10 @@
       </div>
     </div>
 
-    <div :class="$style.body">
+    <div
+      v-if="dashboardReady"
+      :class="$style.body"
+    >
       <div :class="$style.toolbar">
         <dashboard-toolbar />
       </div>
@@ -282,6 +299,21 @@
           </div>
         </transition>
       </div>
+    </div>
+
+    <div
+      v-else
+      :class="[$style.body, $style.status]"
+      role="status"
+    >
+      <div v-if="fsRootsStatus === 'error'">
+        <p>{{ t('app.message.service_unavailable') }}</p>
+        <ui3n-button @click="reloadApp">
+          {{ t('app.reload') }}
+        </ui3n-button>
+      </div>
+      <span v-else-if="noAvailableFolders">{{ t('dashboard.no_available_folders') }}</span>
+      <span v-else>{{ t('file_picker.message_status.loading') }}</span>
     </div>
 
     <div
@@ -425,6 +457,14 @@
   .body {
     position: relative;
     width: calc(100% - var(--dashboard-list-width) - 1px);
+  }
+
+  .status {
+    display: grid;
+    place-items: center;
+    padding: var(--spacing-m);
+    color: var(--color-text-control-secondary-default);
+    text-align: center;
   }
 
   .toolbar {

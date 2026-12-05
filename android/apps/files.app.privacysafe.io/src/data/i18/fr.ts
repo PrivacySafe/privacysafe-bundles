@@ -25,6 +25,7 @@ export const fr = {
       offline: 'Hors ligne',
     },
     open: 'Ouvrir',
+    reload: 'Recharger',
     exit: 'Quitter',
     create: 'Créer',
     create_folder: 'Créer un dossier',
@@ -33,10 +34,15 @@ export const fr = {
     favorites_title: 'Favoris',
     settings: {
       title: 'Paramètres',
+      load_error: 'Impossible de charger les paramètres de stockage.',
+      save_error: 'Impossible d’enregistrer ce réglage. Veuillez réessayer.',
+      retry: 'Réessayer',
       label: {
-        folders_local: 'Afficher les dossiers locaux',
-        folders_system: 'Afficher les dossiers système',
-        folders_device: 'Afficher les dossiers de l’appareil',
+        user: 'Dossiers utilisateur',
+        system: 'Dossiers système',
+        synced: 'Synchronisés',
+        local: 'Locaux',
+        device: 'Sur l’appareil',
         on: 'Activé',
         off: 'Désactivé',
       },
@@ -54,6 +60,7 @@ export const fr = {
   },
 
   dashboard: {
+    no_available_folders: 'Aucun dossier disponible. Vérifiez la visibilité des dossiers dans les paramètres.',
     toolbar: {
       action: {
         shift_path_left: 'Déplacer le chemin vers la gauche',
@@ -191,6 +198,8 @@ export const fr = {
 
   favorite_folder: {
     warning: {
+      root_unavailable: 'La racine « {root} » est indisponible.',
+      hidden_root: 'Ce favori se trouve dans la racine masquée « {root} ». Vous pouvez l’afficher dans les paramètres, sous {section} → {storage}.',
       missing_text:
         'Le dossier favori "{path}" que vous souhaitez ouvrir est introuvable (il a peut-être été supprimé ou déplacé)',
       missing_question: 'Voulez-vous supprimer le dossier sélectionné de la liste des favoris ?',

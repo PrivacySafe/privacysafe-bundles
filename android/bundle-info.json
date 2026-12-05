@@ -8,13 +8,13 @@
   "app-packs": {
     "chat.app.privacysafe.io": "0.12.54",
     "contacts.app.privacysafe.io": "0.8.57",
-    "files.app.privacysafe.io": "0.8.26",
+    "files.app.privacysafe.io": "0.8.28",
     "inbox.app.privacysafe.io": "0.3.58",
     "treasure.app.privacysafe.io": "0.2.16"
   },
   "date": "26.12",
-  "buildNum": 4,
-  "bundleId": "26.12-0.26.7.4",
-  "versionCode": 12612004,
-  "versionName": "26.12-0.26.7.4"
+  "buildNum": 5,
+  "bundleId": "26.12-0.26.7.5",
+  "versionCode": 12612005,
+  "versionName": "26.12-0.26.7.5"
 }

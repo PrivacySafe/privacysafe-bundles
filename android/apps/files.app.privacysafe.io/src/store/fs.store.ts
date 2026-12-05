@@ -98,6 +98,7 @@ export const useFsStore = defineStore('fs', () => {
   const folderLocations = ref<Partial<Record<'1' | '2', FolderLocationInfo>>>({});
   const folderLocationRequests: Record<'1' | '2', number> = { '1': 0, '2': 0 };
   const fsFolderList = ref<RootFsFolderView[]>([]);
+  const fsRootsStatus = ref<'loading' | 'ready' | 'error'>('loading');
 
   const trashFolderName = ref<string | null>(null);
   const isMountAvailable = !!w3n.shell?.mounts;
@@ -703,15 +704,22 @@ export const useFsStore = defineStore('fs', () => {
   }
 
   async function initializeFsItems(): Promise<void> {
-    trashFolderName.value = await getTrashFolderName();
-
-    fsList.value = await getFsList();
-    fsFolderList.value = await getFsRootFolderList();
+    fsRootsStatus.value = 'loading';
+    try {
+      trashFolderName.value = await getTrashFolderName();
+      fsList.value = await getFsList();
+      fsFolderList.value = await getFsRootFolderList();
+      fsRootsStatus.value = 'ready';
+    } catch (err) {
+      fsRootsStatus.value = 'error';
+      throw err;
+    }
   }
 
   return {
     fsList,
     fsFolderList,
+    fsRootsStatus,
     fsAvailableFolderList,
     trashFolderName,
     initializeFsItems,

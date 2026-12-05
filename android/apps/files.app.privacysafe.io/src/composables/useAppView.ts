@@ -145,8 +145,6 @@ export function useAppView() {
   watch(colorTheme, id => setTheme(id), { immediate: true });
   watch(lang, value => (locale.value = value), { immediate: true });
 
-  w3n.connectivity?.isOnline().then(res => setConnectivityStatus(res.includes('online')));
-
   function windowPathAfterRename(windowIndex: 1 | 2, renaming: StorageEntityRenameEvent['payload']): string | null {
     const fsId = windowIndex === 1 ? window1FsId.value : window2FsId.value;
     if (fsId !== USER_FS) {
@@ -223,13 +221,14 @@ export function useAppView() {
   let closeStorageEventsConnection: (() => void) | undefined;
   onBeforeMount(async () => {
     try {
-      await fsStore.initializeFsItems();
-
-      await getAppVersion();
-      await getUser();
-      await readAndStartWatchingAppConfig();
-      await getConnectivityStatus();
-      await getAppStorageSettings();
+      await Promise.all([
+        getAppStorageSettings(),
+        fsStore.initializeFsItems(),
+        getAppVersion().catch(err => log.error('Loading app version failed. ', err)),
+        getUser().catch(err => log.error('Loading user failed. ', err)),
+        getConnectivityStatus().catch(err => log.error('Checking connectivity failed. ', err)),
+        readAndStartWatchingAppConfig(),
+      ]);
 
       const storageSrvConnection = await w3n.rpc!.thisApp!('AppStorageInternal');
       const storageSrv = makeServiceCaller(storageSrvConnection, [], ['watchEvent']) as StorageAppDenoService;

@@ -95,9 +95,11 @@ export const useRunModeInfoStore = defineStore('run-mode-info', () => {
 
   const parentSelectedFolder = computed(() => route.params.rootFolderId) as ComputedRef<string>;
 
-  const currentRootFsFolder = computed(() =>
-    isSplittedMode.value && activeWindow.value === '2' ? route.params.rootFolder2Id : route.params.rootFolderId,
-  ) as ComputedRef<string>;
+  const currentRootFsFolder = computed(() => {
+    const id =
+      isSplittedMode.value && activeWindow.value === '2' ? route.params.rootFolder2Id : route.params.rootFolderId;
+    return typeof id === 'string' ? id : '';
+  });
 
   const currentFsId = computed(() => {
     if (!currentRootFsFolder.value) {
@@ -128,7 +130,12 @@ export const useRunModeInfoStore = defineStore('run-mode-info', () => {
     (now, before) => {
       if (
         isMoveMode.value &&
-        shouldResetMoveMode({ moveModeWindow: moveModeWindow.value, isSplittedMode: isSplittedMode.value, now, before })
+        shouldResetMoveMode({
+          moveModeWindow: moveModeWindow.value,
+          isSplittedMode: isSplittedMode.value,
+          now,
+          before,
+        })
       ) {
         isMoveMode.value = false;
       }

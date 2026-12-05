@@ -87,6 +87,7 @@ export async function appConfigService(): Promise<AppConfigService> {
       return await appLocalFs.writeJSONFile(CONFIG_FILE, { ...value, trashFolderName });
     } catch (err) {
       log.error('Error saving the config file. ', err);
+      throw err;
     }
   }
 

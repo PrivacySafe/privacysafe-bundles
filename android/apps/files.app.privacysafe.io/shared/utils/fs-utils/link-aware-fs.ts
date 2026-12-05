@@ -252,7 +252,16 @@ export class FsLinkResolver {
       if (!link.isFolder) {
         throw makeFsException('notDirectory', logical);
       }
-      const target = (await link.target()) as AnyFS;
+      let target: AnyFS;
+      try {
+        target = (await link.target()) as AnyFS;
+      } catch (err) {
+        const error = err as { objNotFound?: true; notFound?: true } | null;
+        if (error?.objNotFound || error?.notFound) {
+          throw makeFsException('notFound', logical);
+        }
+        throw err;
+      }
       const parentFs = fs;
       writable = writable && !link.readonly && target.writable !== false;
       fs = target;

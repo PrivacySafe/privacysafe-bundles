@@ -46,8 +46,12 @@ export interface AppSettings {
 
 export interface StorageAppSettings {
   localFoldersDisplaying?: boolean;
-  systemFoldersDisplaying?: boolean;
   deviceFoldersDisplaying?: boolean;
+  systemSyncedFoldersDisplaying?: boolean;
+  systemLocalFoldersDisplaying?: boolean;
+  systemDeviceFoldersDisplaying?: boolean;
+  /** Older config files used one switch for all system filesystems. */
+  systemFoldersDisplaying?: boolean;
 }
 
 export interface AppGlobalEvents {

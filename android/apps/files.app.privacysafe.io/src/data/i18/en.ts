@@ -25,6 +25,7 @@ export const en = {
       offline: 'offline',
     },
     open: 'Open',
+    reload: 'Reload',
     exit: 'Exit',
     create: 'Create',
     create_folder: 'Create Folder',
@@ -33,10 +34,15 @@ export const en = {
     favorites_title: 'Favorites',
     settings: {
       title: 'Settings',
+      load_error: 'Could not load storage settings.',
+      save_error: 'Could not save this setting. Please try again.',
+      retry: 'Retry',
       label: {
-        folders_local: 'Show Local Folders',
-        folders_system: 'Show System Folders',
-        folders_device: 'Show Device Folders',
+        user: 'User Folders',
+        system: 'System Folders',
+        synced: 'Synced',
+        local: 'Local',
+        device: 'Device',
         on: 'On',
         off: 'Off',
       },
@@ -58,6 +64,7 @@ export const en = {
   },
 
   dashboard: {
+    no_available_folders: 'No folders are available. Check folder visibility in Settings.',
     toolbar: {
       action: {
         shift_path_left: 'Shift left',
@@ -198,6 +205,8 @@ export const en = {
 
   favorite_folder: {
     warning: {
+      root_unavailable: 'The root “{root}” is unavailable.',
+      hidden_root: 'This favorite is in the hidden root “{root}”. You can show it in Settings under {section} → {storage}.',
       missing_text: 'The favorite folder "{path}" you want to open is missing (maybe deleted or moved)',
       missing_question: 'Remove the selected folder from the favorites list?',
     },

@@ -16,11 +16,24 @@
 */
 import type { StorageType, RootFsFolderView, StorageAppSettings } from '../../shared/types/index.ts';
 
-export const APP_SETTINGS_DEFAULT: StorageAppSettings = {
+export const APP_SETTINGS_DEFAULT = {
   localFoldersDisplaying: false,
   systemFoldersDisplaying: false,
   deviceFoldersDisplaying: true,
-};
+} satisfies StorageAppSettings;
+
+export function getStorageFolderSettings(saved: StorageAppSettings = {}) {
+  const defaults = APP_SETTINGS_DEFAULT;
+  const system = saved.systemFoldersDisplaying ?? defaults.systemFoldersDisplaying;
+  return {
+    systemFoldersDisplaying: system,
+    localFoldersDisplaying: saved.localFoldersDisplaying ?? defaults.localFoldersDisplaying,
+    deviceFoldersDisplaying: saved.deviceFoldersDisplaying ?? defaults.deviceFoldersDisplaying,
+    systemSyncedFoldersDisplaying: saved.systemSyncedFoldersDisplaying ?? system,
+    systemLocalFoldersDisplaying: saved.systemLocalFoldersDisplaying ?? system,
+    systemDeviceFoldersDisplaying: saved.systemDeviceFoldersDisplaying ?? system,
+  };
+}
 
 export const APP_ROUTES = {
   DASHBOARD: 'dashboard',

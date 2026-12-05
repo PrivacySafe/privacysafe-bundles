@@ -25,6 +25,7 @@ export const es = {
       offline: 'Desconectado',
     },
     open: 'Abrir',
+    reload: 'Volver a cargar',
     exit: 'Salir',
     create: 'Crear',
     create_folder: 'Crear carpeta',
@@ -33,10 +34,15 @@ export const es = {
     favorites_title: 'Favoritos',
     settings: {
       title: 'Configuración',
+      load_error: 'No se pudo cargar la configuración de almacenamiento.',
+      save_error: 'No se pudo guardar este ajuste. Inténtalo de nuevo.',
+      retry: 'Reintentar',
       label: {
-        folders_local: 'Mostrar carpetas locales',
-        folders_system: 'Mostrar carpetas del sistema',
-        folders_device: 'Mostrar carpetas del dispositivo',
+        user: 'Carpetas de usuario',
+        system: 'Carpetas del sistema',
+        synced: 'Sincronizadas',
+        local: 'Locales',
+        device: 'Del dispositivo',
         on: 'Activado',
         off: 'Desactivado',
       },
@@ -54,6 +60,7 @@ export const es = {
   },
 
   dashboard: {
+    no_available_folders: 'No hay carpetas disponibles. Revisa la visibilidad de las carpetas en Configuración.',
     toolbar: {
       action: {
         shift_path_left: 'Mover a la izquierda',
@@ -190,6 +197,8 @@ export const es = {
 
   favorite_folder: {
     warning: {
+      root_unavailable: 'La raíz «{root}» no está disponible.',
+      hidden_root: 'Este favorito está en la raíz oculta «{root}». Puedes mostrarla en Configuración, en {section} → {storage}.',
       missing_text:
         'La carpeta favorita "{path}" que deseas abrir no existe (es posible que se haya eliminado o movido)',
       missing_question: '¿Deseas eliminar la carpeta seleccionada de la lista de favoritos?',

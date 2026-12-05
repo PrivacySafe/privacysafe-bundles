@@ -14,11 +14,12 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
-import { computed, defineAsyncComponent, inject, onBeforeMount, provide, ref } from 'vue';
+import { computed, defineAsyncComponent, inject, onBeforeMount, provide, ref, watchEffect } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { DIALOGS_KEY, type DialogsPlugin, VUEBUS_KEY, type VueBusPlugin } from '@v1nt1248/3nclient-lib/plugins';
 import type { Nullable } from '@v1nt1248/3nclient-lib';
+import { getFsRootDisplayName } from '@shared/utils/fs-grouping';
 import { groupStorageFsRoots } from '@/utils/group-storage-fs-roots';
 import { formatPath } from '@shared/utils/various';
 import { joinEntityPath } from '@shared/utils/fs-utils/entity-name';
@@ -26,7 +27,7 @@ import { appStorageSrv } from '@/services/services-provider';
 import { type CreateLinkDialogData, getCreateLinkErrorKey } from '@/utils/create-link';
 import { useNavigation } from '@/composables/useNavigation';
 import { useAppStore, useFsStore, useFavoriteStore, useRunModeInfoStore } from '@/store';
-import { USER_FS } from '@shared/constants';
+import { APP_ROUTES, USER_FS } from '@shared/constants';
 import type {
   AppGlobalEvents,
   FavoriteFolder,
@@ -44,12 +45,14 @@ export function useDashboard() {
   const bus = inject<VueBusPlugin<AppGlobalEvents>>(VUEBUS_KEY)!;
   const dialogs = inject<DialogsPlugin>(DIALOGS_KEY)!;
 
-  const { navigateToRouteSingle } = useNavigation();
+  const { route, router, window1RootFolderId, window2RootFolderId, navigateToRouteSingle, navigateToRouteDouble } =
+    useNavigation();
 
   const appStore = useAppStore();
+  const { storageSettingsStatus } = storeToRefs(appStore);
 
   const fsStore = useFsStore();
-  const { fsAvailableFolderList } = storeToRefs(fsStore);
+  const { fsFolderList, fsAvailableFolderList, fsRootsStatus } = storeToRefs(fsStore);
   const { isEntityPresent, makeFolder, uploadOsFiles, removeFavoriteFolderFromList, getFs } = fsStore;
 
   const favoriteStore = useFavoriteStore();
@@ -65,6 +68,63 @@ export function useDashboard() {
   const ungroupedFsFolders = computed(() => groupedFsFolders.value.ungroupedFsFolders);
 
   const displayedFsEntityInfo = ref<Nullable<FsEntityInfoProps>>(null);
+
+  const foldersLoaded = computed(
+    () => fsRootsStatus.value === 'ready' && storageSettingsStatus.value !== 'loading',
+  );
+  const selectableFolders = computed(() => fsAvailableFolderList.value.filter(folder => !folder.disabled));
+  const firstFolderAvailable = computed(() =>
+    selectableFolders.value.some(folder => folder.id === window1RootFolderId.value),
+  );
+  const secondFolderAvailable = computed(() =>
+    selectableFolders.value.some(folder => folder.id === window2RootFolderId.value),
+  );
+  const dashboardReady = computed(
+    () =>
+      foldersLoaded.value &&
+      firstFolderAvailable.value &&
+      (route.name !== APP_ROUTES.DOUBLE || secondFolderAvailable.value),
+  );
+  const noAvailableFolders = computed(() => foldersLoaded.value && selectableFolders.value.length === 0);
+
+  // A hidden or unavailable root can still be reached through Back or an existing pane.
+  watchEffect(async () => {
+    if (
+      !foldersLoaded.value ||
+      dashboardReady.value ||
+      !route.matched.some(r => r.name === APP_ROUTES.DASHBOARD)
+    ) {
+      return;
+    }
+    const roots = selectableFolders.value;
+    const fallback = roots.find(folder => folder.id === `${USER_FS}-root`) ?? roots[0];
+    if (!fallback) {
+      if (route.name !== APP_ROUTES.DASHBOARD) {
+        await router.replace({ name: APP_ROUTES.DASHBOARD });
+      }
+      return;
+    }
+
+    const replaceFirst = !firstFolderAvailable.value;
+    if (route.name === APP_ROUTES.DOUBLE) {
+      const replaceSecond = !secondFolderAvailable.value;
+      if (replaceFirst || replaceSecond) {
+        await navigateToRouteDouble({
+          params: {
+            ...(replaceFirst && { rootFolderId: fallback.id }),
+            ...(replaceSecond && { rootFolder2Id: fallback.id }),
+          },
+          query: {
+            ...(replaceFirst && { path: '' }),
+            ...(replaceSecond && { path2: '' }),
+          },
+          replace: true,
+        });
+      }
+    } else if (replaceFirst) {
+      await navigateToRouteSingle({ params: { rootFolderId: fallback.id }, query: { path: '' }, replace: true });
+    }
+  });
 
   function isFolderSelected(folder: RootFsFolderView) {
     return folder.id === parentSelectedFolder.value;
@@ -238,18 +298,42 @@ export function useDashboard() {
   async function goToFavoriteFolder(favoriteFolder: FavoriteFolder) {
     const { fsId, fullPath } = favoriteFolder;
 
-    const parentFolder = fsAvailableFolderList.value.find(f => f.fsId === fsId && f.id.includes('-root'));
+    const parentFolder = fsFolderList.value.find(folder => folder.fsId === fsId && folder.id.includes('-root'));
+    if (!foldersLoaded.value || !parentFolder || parentFolder.disabled) {
+      appStore.$createNotice({ type: 'error', withIcon: true, content: t('fs.load_error') });
+      return;
+    }
 
-    const isFolderPresent = await isEntityPresent({ fsId, path: fullPath });
-
-    if (isFolderPresent && parentFolder) {
-      return navigateToRouteSingle({
-        params: {
-          rootFolderId: parentFolder!.id,
-        },
-        query: { path: fullPath },
+    if (!fsAvailableFolderList.value.includes(parentFolder)) {
+      const [section, storage] = fsId.split('-');
+      const name = getFsRootDisplayName(parentFolder);
+      const sectionKey = `app.settings.label.${section}`;
+      const storageKey = `app.settings.label.${storage}`;
+      appStore.$createNotice({
+        type: 'error',
+        withIcon: true,
+        content:
+          te(sectionKey) && te(storageKey)
+            ? t('favorite_folder.warning.hidden_root', {
+                root: te(name) ? t(name) : name,
+                section: t(sectionKey),
+                storage: t(storageKey),
+              })
+            : t('favorite_folder.warning.root_unavailable', { root: te(name) ? t(name) : name }),
       });
-    } else {
+      return;
+    }
+
+    try {
+      await getFs(fsId).resolveFolder(fullPath);
+    } catch (err) {
+      const fileError = err as web3n.files.FileExceptionFlag | null;
+      if (!fileError?.notFound && !fileError?.notDirectory) {
+        log.error('Opening favorite folder failed. ', err);
+        appStore.$createNotice({ type: 'error', withIcon: true, content: t('fs.load_error') });
+        return;
+      }
+
       const component = defineAsyncComponent(() => import('@/components/dialogs/confirmation-dialog.vue'));
 
       const dialogRes = await dialogs.$openDialog(component, {
@@ -270,7 +354,13 @@ export function useDashboard() {
           appStore.$createNotice({ type: 'error', withIcon: true, content: t('fs.favorite_error') });
         }
       }
+      return;
     }
+
+    return navigateToRouteSingle({
+      params: { rootFolderId: parentFolder.id },
+      query: { path: fullPath },
+    });
   }
 
   function openFsEntityInfoBlock(data: Nullable<FsEntityInfoProps>) {
@@ -287,6 +377,10 @@ export function useDashboard() {
     t,
     te,
     processedFavoriteFolders,
+    dashboardReady,
+    noAvailableFolders,
+    fsRootsStatus,
+    foldersLoaded,
     userFsFolders,
     fsCategories,
     ungroupedFsFolders,

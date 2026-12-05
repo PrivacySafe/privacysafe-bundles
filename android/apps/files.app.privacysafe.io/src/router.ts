@@ -20,8 +20,7 @@ import Dashboard from '@/pages/dashboard/dashboard.vue';
 import FsFolder from '@/pages/fs-folder/fs-folder.vue';
 
 const routes: RouteRecordRaw[] = [
-  { path: '/', redirect: '/dashboard/single/user-synced-root' },
-  { path: '/index.html', redirect: '/dashboard/single/user-synced-root' },
+  { path: '/', alias: '/index.html', redirect: '/dashboard/single/user-synced-root' },
   {
     path: '/dashboard',
     name: APP_ROUTES.DASHBOARD,

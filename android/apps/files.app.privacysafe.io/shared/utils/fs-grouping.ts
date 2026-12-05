@@ -6,9 +6,11 @@ import {
   USER_DEVICE_FS,
   USER_TRASH_FOLDER,
   USER_TRASH_LOCAL_FOLDER,
+  getStorageFolderSettings,
 } from '../constants/index.ts';
 
-export type FsCategoryKey = 'home' | 'local' | 'device' | 'system-synced' | 'system-local' | 'device-system';
+type SystemCategoryKey = 'system-synced' | 'system-local' | 'device-system';
+export type FsCategoryKey = 'home' | 'local' | 'device' | SystemCategoryKey;
 
 export interface FsCategory {
   key: FsCategoryKey;
@@ -16,10 +18,6 @@ export interface FsCategory {
   mode: 'single' | 'collection';
   roots: RootFsFolderView[]; // length 1 when mode === 'single'
 }
-
-const SYSTEM_SYNCED_PREFIX = 'system-synced-';
-const SYSTEM_LOCAL_PREFIX = 'system-local-';
-const SYSTEM_DEVICE_PREFIX = 'system-device';
 
 const CATEGORY_LABEL_KEYS: Record<FsCategoryKey, string> = {
   home: 'file_picker.category.home',
@@ -38,14 +36,42 @@ export function isSystemRoot(root: Pick<RootFsFolderView, 'fsId'>): boolean {
   return root.fsId.startsWith(START_OF_SYSTEM_FS_ID);
 }
 
-export function isFsRootVisible(folder: RootFsFolderView, settings: StorageAppSettings): boolean {
-  return Boolean(
-    folder.fsId === USER_FS ||
-    (settings.localFoldersDisplaying && folder.fsId === USER_LOCAL_FS) ||
-    (settings.deviceFoldersDisplaying &&
-      (folder.fsId === USER_DEVICE_FS || folder.fsId.startsWith(`${USER_DEVICE_FS}-`))) ||
-    (settings.systemFoldersDisplaying && isSystemRoot(folder)),
-  );
+function systemCategory(root: RootFsFolderView): SystemCategoryKey | undefined {
+  if (!isSystemRoot(root)) {
+    return undefined;
+  }
+  switch (root.fsId.split('-')[1]) {
+    case 'synced':
+      return 'system-synced';
+    case 'local':
+      return 'system-local';
+    case 'device':
+      return 'device-system';
+    default:
+      return undefined;
+  }
+}
+
+const SYSTEM_VISIBILITY_FIELDS = {
+  'system-synced': 'systemSyncedFoldersDisplaying',
+  'system-local': 'systemLocalFoldersDisplaying',
+  'device-system': 'systemDeviceFoldersDisplaying',
+} as const satisfies Record<SystemCategoryKey, keyof StorageAppSettings>;
+
+export function isFsRootVisible(folder: RootFsFolderView, saved: StorageAppSettings): boolean {
+  const settings = getStorageFolderSettings(saved);
+  const { fsId } = folder;
+  if (fsId === USER_FS) {
+    return true;
+  }
+  if (fsId === USER_LOCAL_FS) {
+    return settings.localFoldersDisplaying;
+  }
+  if (fsId === USER_DEVICE_FS || fsId.startsWith(`${USER_DEVICE_FS}-`)) {
+    return settings.deviceFoldersDisplaying;
+  }
+  const category = systemCategory(folder);
+  return category !== undefined && settings[SYSTEM_VISIBILITY_FIELDS[category]];
 }
 
 export function groupFsRoots(fsFolderList: RootFsFolderView[]): FsCategory[] {
@@ -69,12 +95,11 @@ export function groupFsRoots(fsFolderList: RootFsFolderView[]): FsCategory[] {
       buckets.local.push(f);
     } else if (f.fsId === USER_DEVICE_FS || f.fsId.startsWith(`${USER_DEVICE_FS}-`)) {
       buckets.device.push(f);
-    } else if (f.fsId.startsWith(SYSTEM_SYNCED_PREFIX)) {
-      buckets['system-synced'].push(f);
-    } else if (f.fsId.startsWith(SYSTEM_LOCAL_PREFIX)) {
-      buckets['system-local'].push(f);
-    } else if (f.fsId.startsWith(SYSTEM_DEVICE_PREFIX)) {
-      buckets['device-system'].push(f);
+    } else {
+      const category = systemCategory(f);
+      if (category) {
+        buckets[category].push(f);
+      }
     }
   }
 

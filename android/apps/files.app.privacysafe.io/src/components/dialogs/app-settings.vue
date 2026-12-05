@@ -15,12 +15,17 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script setup lang="ts">
+  import { ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { storeToRefs } from 'pinia';
-  import { Ui3nDialog, Ui3nSwitch, type Ui3nDialogComponentProps, type Ui3nDialogEvent } from '@v1nt1248/3nclient-lib';
+  import {
+    Ui3nButton,
+    Ui3nDialog,
+    Ui3nSwitch,
+    type Ui3nDialogComponentProps,
+    type Ui3nDialogEvent,
+  } from '@v1nt1248/3nclient-lib';
   import { useAppStore } from '@/store';
-  import { useNavigation } from '@/composables/useNavigation';
-  import { StorageAppSettings } from '@shared/types';
 
   defineProps<{
     dialogProps?: Ui3nDialogComponentProps<boolean>;
@@ -31,33 +36,44 @@
 
   const { t } = useI18n();
 
+  const sections = [
+    {
+      title: 'app.settings.label.user',
+      rows: [
+        { label: 'app.settings.label.local', field: 'localFoldersDisplaying' },
+        { label: 'app.settings.label.device', field: 'deviceFoldersDisplaying' },
+      ],
+    },
+    {
+      title: 'app.settings.label.system',
+      rows: [
+        { label: 'app.settings.label.synced', field: 'systemSyncedFoldersDisplaying' },
+        { label: 'app.settings.label.local', field: 'systemLocalFoldersDisplaying' },
+        { label: 'app.settings.label.device', field: 'systemDeviceFoldersDisplaying' },
+      ],
+    },
+  ] as const;
+
   const appStore = useAppStore();
-  const { appStorageSettings } = storeToRefs(appStore);
-  const { setAppStorageSettings } = appStore;
+  const { appStorageSettings, storageSettingsStatus } = storeToRefs(appStore);
+  const failedSaves = ref(0);
+  const saving = ref(false);
 
-  const { window1RootFolderId, window2RootFolderId, navigateToRouteSingle } = useNavigation();
+  type FolderSetting = (typeof sections)[number]['rows'][number]['field'];
 
-  async function changeSettingItem(field: keyof StorageAppSettings) {
-    const newValue = !appStorageSettings.value[field];
-    await setAppStorageSettings(field, newValue);
-
-    if (newValue) {
+  async function changeSettingItem(field: FolderSetting, value: boolean) {
+    if (saving.value) {
       return;
     }
-
-    const changesForRootFolder = field === 'localFoldersDisplaying'
-      ? 'user-local'
-      : field === 'deviceFoldersDisplaying' ? 'user-device' : 'system-';
-
-    if (window1RootFolderId.value.includes(changesForRootFolder) || window2RootFolderId.value?.includes(changesForRootFolder)) {
-      await navigateToRouteSingle({
-        params: { rootFolderId: 'user-synced-root' },
-        query: {
-          view: 'table',
-          path: '',
-          activeWindow: '1',
-        },
-      })
+    saving.value = true;
+    try {
+      await appStore.setAppStorageSettings(field, value);
+    } catch {
+      // Reset the switch's internal value to the last saved preference.
+      failedSaves.value += 1;
+      appStore.$createNotice({ type: 'error', withIcon: true, content: t('app.settings.save_error') });
+    } finally {
+      saving.value = false;
     }
   }
 </script>
@@ -65,79 +81,77 @@
 <template>
   <ui3n-dialog
     v-bind="dialogProps"
+    :class="$style.dialog"
     @action="emits('action', $event)"
   >
     <template #body>
       <div :class="$style.appSettings">
-        <div :class="$style.row">
-          <div :class="$style.label">
-            {{ t('app.settings.label.folders_local') }}
-          </div>
-
-          <div :class="$style.value">
-            <span :class="$style.text">{{ t('app.settings.label.off') }}</span>
-
-            <ui3n-switch
-              size="16"
-              :model-value="!!appStorageSettings.localFoldersDisplaying"
-              @change="changeSettingItem('localFoldersDisplaying')"
-            />
-
-            <span :class="$style.text">{{ t('app.settings.label.on') }}</span>
-          </div>
+        <div
+          v-if="storageSettingsStatus === 'error'"
+          role="alert"
+        >
+          <p>{{ t('app.settings.load_error') }}</p>
+          <ui3n-button @click="appStore.getAppStorageSettings()">
+            {{ t('app.settings.retry') }}
+          </ui3n-button>
         </div>
-
-        <div :class="$style.row">
-          <div :class="$style.label">
-            {{ t('app.settings.label.folders_system') }}
+        <section
+          v-for="section in sections"
+          :key="section.title"
+        >
+          <h2 :class="$style.heading">
+            {{ t(section.title) }}
+          </h2>
+          <div
+            v-for="row in section.rows"
+            :key="row.field"
+            :class="$style.row"
+          >
+            <span :class="$style.label">{{ t(row.label) }}</span>
+            <div :class="$style.value">
+              <span :class="$style.text">{{ t('app.settings.label.off') }}</span>
+              <ui3n-switch
+                :key="failedSaves"
+                size="16"
+                :model-value="!!appStorageSettings[row.field]"
+                :disabled="storageSettingsStatus !== 'ready' || saving"
+                @change="changeSettingItem(row.field, $event)"
+              />
+              <span :class="$style.text">{{ t('app.settings.label.on') }}</span>
+            </div>
           </div>
-
-          <div :class="$style.value">
-            <span :class="$style.text">{{ t('app.settings.label.off') }}</span>
-
-            <ui3n-switch
-              size="16"
-              :model-value="!!appStorageSettings.systemFoldersDisplaying"
-              @change="changeSettingItem('systemFoldersDisplaying')"
-            />
-
-            <span :class="$style.text">{{ t('app.settings.label.on') }}</span>
-          </div>
-        </div>
-
-        <div :class="$style.row">
-          <div :class="$style.label">
-            {{ t('app.settings.label.folders_device') }}
-          </div>
-
-          <div :class="$style.value">
-            <span :class="$style.text">{{ t('app.settings.label.off') }}</span>
-
-            <ui3n-switch
-              size="16"
-              :model-value="!!appStorageSettings.deviceFoldersDisplaying"
-              @change="changeSettingItem('deviceFoldersDisplaying')"
-            />
-
-            <span :class="$style.text">{{ t('app.settings.label.on') }}</span>
-          </div>
-        </div>
+        </section>
       </div>
     </template>
   </ui3n-dialog>
 </template>
 
 <style lang="scss" module>
+  .dialog {
+    max-width: calc(100vw - 2 * var(--spacing-m));
+    box-sizing: border-box;
+  }
+
   .appSettings {
-    position: relative;
-    min-height: 120px;
+    display: grid;
+    gap: var(--spacing-m);
     padding: var(--spacing-m);
+  }
+
+  .heading {
+    margin: 0;
+    padding-bottom: var(--spacing-s);
+    border-bottom: 1px solid var(--color-border-block-primary-default);
+    font-size: var(--font-14);
+    font-weight: 600;
+    color: var(--color-text-control-primary-default);
   }
 
   .row {
     display: flex;
     width: 100%;
-    height: var(--spacing-xl);
+    min-height: var(--spacing-xl);
+    gap: var(--spacing-s);
     justify-content: space-between;
     align-items: center;
 
@@ -151,7 +165,6 @@
     font-weight: 500;
     line-height: var(--font-20);
     color: var(--color-text-control-primary-default);
-    text-transform: capitalize;
   }
 
   .value {
@@ -166,6 +179,5 @@
     font-size: var(--font-12);
     font-weight: 500;
     color: var(--color-text-control-primary-default);
-    text-transform: capitalize;
   }
 </style>
