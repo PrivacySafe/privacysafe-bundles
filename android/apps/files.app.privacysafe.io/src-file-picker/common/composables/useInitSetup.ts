@@ -1,9 +1,9 @@
 import { inject, onBeforeMount, onBeforeUnmount } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { THEME_KEY, type ThemePlugin } from '@v1nt1248/3nclient-lib/plugins';
-import { SystemSettings, getActiveTheme } from '@/utils/ui-settings';
+import { SystemSettings, getActiveTheme, type SettingsJSON } from '@/utils/ui-settings';
 import type { AvailableLanguage } from '@shared/types';
-import { makeLogger } from '@shared/utils/logger';
+import { makeLogger, setDebugLogging } from '@shared/utils/logger';
 
 const log = makeLogger('Picker');
 
@@ -23,10 +23,21 @@ export function useInitSetup() {
     locale.value = lang;
   }
 
+  /**
+   * The launcher's "developer mode" flag is the switch for diagnostic logging
+   * (see shared/utils/logger.ts); followed here, so that it takes effect in an
+   * open picker too.
+   */
+  function applyDebugLoggingFlag(config: Partial<SettingsJSON>): void {
+    setDebugLogging(!!config.allowShowingDevtool);
+  }
+
   onBeforeMount(async () => {
     try {
       const config = await SystemSettings.makeResourceReader();
-      const { lang, colorTheme } = await config.getAll();
+      const settings = await config.getAll();
+      const { lang, colorTheme } = settings;
+      applyDebugLoggingFlag(settings);
       applyLang(lang);
       setTheme(getActiveTheme(colorTheme));
 
@@ -35,6 +46,8 @@ export function useInitSetup() {
       unwatch = config.watchConfig({
         next: appConfig => {
           const { lang, colorTheme } = appConfig;
+          // watchConfig hands over the whole settings file, typed narrower.
+          applyDebugLoggingFlag(appConfig as Partial<SettingsJSON>);
           applyLang(lang);
           setTheme(getActiveTheme(colorTheme));
         },

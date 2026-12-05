@@ -27,7 +27,9 @@ import { initDebugLogging, makeLogger } from '@shared/utils/logger';
 
 const log = makeLogger('Main');
 
-initDebugLogging();
+// The diagnostic switch is read through the shell, not through the service, so
+// it does not wait for the service to connect.
+void initDebugLogging();
 
 initializationServices()
   .then(() => {
@@ -55,7 +57,6 @@ initializationServices()
       .mount('#main');
   })
   .catch(err => {
-    console.error('🔥 ERROR CREATE APP. ', err);
     log.error('Error creating the app. ', err);
     showStartupError();
   });

@@ -41,7 +41,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 }
 
 export function bootstrapPicker({ rootComponent, mountSelector }: PickerBootstrapOptions): void {
-  initDebugLogging();
+  void initDebugLogging();
 
   const dialogRequest = createDialogRequestState();
   registerDialogCapabilities(dialogRequest);

@@ -18,7 +18,7 @@ import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import cloneDeep from 'lodash/cloneDeep';
 import hasIn from 'lodash/hasIn';
-import { SystemSettings, getActiveTheme } from '@/utils/ui-settings';
+import { SystemSettings, getActiveTheme, type SettingsJSON } from '@/utils/ui-settings';
 import type { Nullable } from '@v1nt1248/3nclient-lib';
 import type { ThemeId } from '@v1nt1248/3nclient-lib/plugins';
 import type {
@@ -33,7 +33,7 @@ import { blobFromDataURL } from '@/utils/image-files';
 import { APP_SETTINGS_DEFAULT } from '@shared/constants';
 import { appStorageSrv } from '@/services/services-provider';
 import { useI18n } from 'vue-i18n';
-import { makeLogger } from '@shared/utils/logger';
+import { makeLogger, setDebugLogging } from '@shared/utils/logger';
 
 const log = makeLogger('AppStore');
 
@@ -118,16 +118,29 @@ export const useAppStore = defineStore('app', () => {
 
   let unsubFromConfigWatch: (() => void) | undefined = undefined;
 
+  /**
+   * The app's "developer mode" flag doubles as the switch for diagnostic
+   * logging (see shared/utils/logger.ts). It is watched here, so that turning
+   * it on in the launcher takes effect without restarting the window.
+   */
+  function applyDebugLoggingFlag(config: Partial<SettingsJSON>): void {
+    setDebugLogging(!!config.allowShowingDevtool);
+  }
+
   async function readAndStartWatchingAppConfig(): Promise<void> {
     try {
       const config = await SystemSettings.makeResourceReader();
-      const { lang, colorTheme, customLogo } = await config.getAll();
+      const settings = await config.getAll();
+      const { lang, colorTheme, customLogo } = settings;
+      applyDebugLoggingFlag(settings);
       setLang(lang);
       setColorTheme(getActiveTheme(colorTheme));
       setCustomLogo(customLogo);
       unsubFromConfigWatch = config.watchConfig({
         next: appConfig => {
           const { lang, colorTheme, customLogo } = appConfig;
+          // watchConfig hands over the whole settings file, typed narrower.
+          applyDebugLoggingFlag(appConfig as Partial<SettingsJSON>);
           setLang(lang);
           setColorTheme(getActiveTheme(colorTheme));
           setCustomLogo(customLogo);

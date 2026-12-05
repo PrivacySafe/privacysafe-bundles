@@ -26,6 +26,7 @@ Code shared by the GUI and the Deno service lives in [shared/](shared/); the pla
 - The GUI calls the service through `appStorageSrv` ([src/services/services-provider.ts](src/services/services-provider.ts)); the methods are defined in [src_deno/index.ts](src_deno/index.ts) and typed in [src_deno/types.ts](src_deno/types.ts). The service also streams events to the GUI (`watchEvent`): sync progress, conflicts, favorites, connectivity.
 - The pickers run as dialogs of other apps, so they get a separate service with only three read-only methods (`PICKER_SERVICE_METHODS`).
 - Synchronization of the user synced storage is driven by a queue in the Deno service: [doc/sync-life-cycle.md](doc/sync-life-cycle.md). Extended attributes used by the app: [doc/x-attrs.md](doc/x-attrs.md).
+- Logging (one logger for the service and the windows, the shape of a line, the diagnostics switch, where the lines land): [doc/logging.md](doc/logging.md).
 
 ## Development
 
@@ -39,7 +40,8 @@ pnpm install
 |---|---|
 | `pnpm dev` | Vite dev server for the GUI and the pickers on http://localhost:3030 |
 | `pnpm build` | lint, type check and production build into `app/` (GUI + Deno service) |
-| `pnpm build:deno` | bundle only the Deno service into `app/storageDenoServices.js` |
+| `pnpm build:deno` | bundle only the Deno service into `app/storageDenoServices.js` (production: no console) |
+| `pnpm build:deno:dev` | the same, with the console kept (see [doc/logging.md](doc/logging.md)) |
 | `pnpm test` / `pnpm test:watch` | unit tests (Vitest) |
 | `pnpm check:deno` | type check the Deno service (`deno check`) |
 | `pnpm lint` / `pnpm linter:fix` | ESLint and Stylelint over all sources |

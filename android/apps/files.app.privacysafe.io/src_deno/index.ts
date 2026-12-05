@@ -41,13 +41,36 @@ import {
 import { makeLinkAwareFs } from '../shared/utils/fs-utils/link-aware-fs.ts';
 import { filterRpcRemovableXAttrs, filterRpcWritableXAttrs } from './services/fs-service.utils/listing-xattrs.ts';
 import { PartialDeleteError } from './services/fs-service.utils/delete-fs-entities.ts';
-import { initDebugLogging, makeLogger } from '../shared/utils/logger.ts';
+import { initDebugLogging, makeLogger, setLogUserAddress } from '../shared/utils/logger.ts';
 
 const log = makeLogger('StorageService');
 
+/** Bound on taking the user address for log lines; see storageAppDenoService. */
+const USER_ADDRESS_TIMEOUT_MS = 2000;
+
 async function storageAppDenoService(): Promise<StorageAppDenoService> {
   setupGlobalReportingOfUnhandledErrors(true);
-  initDebugLogging();
+
+  // The user address is taken before the first line, so that every line of
+  // this component carries it. It is a local call, bounded all the same: a
+  // start must not wait on diagnostics, and without the address lines simply
+  // go unprefixed.
+  try {
+    setLogUserAddress(
+      await Promise.race([
+        w3n.mailerid!.getUserId(),
+        sleep(USER_ADDRESS_TIMEOUT_MS).then((): never => {
+          throw new Error('No user address in time');
+        }),
+      ]),
+    );
+  } catch {
+    // Lines go without the address; initDebugLogging tries once more below.
+  }
+  // Not awaited: diagnostics must not hold up the start. Lines logged before
+  // the launcher's configuration is read are logged as if diagnostics were off.
+  void initDebugLogging();
+  log.info('storage deno component process started');
 
   const { appLocalFs, trashFolderName, getTrashFolderName, loadConfigFile, saveConfigFile } =
     await appConfigService();
@@ -683,8 +706,9 @@ storageAppDenoService()
     log.info('# DENO SERVICE FOR THE STORAGE APP HAS BEEN LAUNCHED #');
   })
   .catch(async err => {
-    // Awaited, unlike the logger's lines: the component closes right after it.
-    await w3n.log('error', 'Error in a startup of the storage service component. ', err);
-    await sleep(10);
+    log.error('🔥 Error in a startup of the storage service component. ', err);
+    // The logger is not awaited: this gives its line time to reach the platform
+    // before the component closes.
+    await sleep(100);
     w3n.closeSelf();
   });
