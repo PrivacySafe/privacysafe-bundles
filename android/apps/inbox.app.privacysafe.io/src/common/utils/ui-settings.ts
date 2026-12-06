@@ -33,7 +33,7 @@ export interface AppConfigs {
   getSystemFoldersDisplaying: () => Promise<boolean>;
   getAllowShowingDevtool: () => Promise<boolean>;
   getAll: () => Promise<SettingsJSON>;
-  watchConfig(obs: web3n.Observer<AppConfig>): () => void;
+  watchConfig(obs: web3n.Observer<SettingsJSON>): () => void;
 }
 
 export interface SettingsJSON {
@@ -138,7 +138,7 @@ export class SystemSettings implements AppConfigs, AppConfigsInternal {
     return await this.file.readJSON<SettingsJSON>();
   }
 
-  watchConfig(obs: web3n.Observer<AppConfig>): () => void {
+  watchConfig(obs: web3n.Observer<SettingsJSON>): () => void {
     return this.file.watch({
       next: obs.next
         ? async event => {

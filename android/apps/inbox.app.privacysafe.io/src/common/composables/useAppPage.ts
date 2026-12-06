@@ -297,7 +297,7 @@ export function useAppPage(mobileMode?: boolean) {
       const cmdArg = params[0] as { peerAddress?: unknown; draftId?: unknown };
       const address = cmdArg?.peerAddress;
       if (!address || typeof address !== 'string') {
-        await w3n.log('error', 'Invalid peer address passed in open inbox command');
+        log.error('Invalid peer address passed in open inbox command');
         return;
       }
 
@@ -310,7 +310,7 @@ export function useAppPage(mobileMode?: boolean) {
           return;
         }
 
-        await w3n.log('error', `External draft ${cmdArg.draftId} is not found, or is already taken`);
+        log.error(`External draft ${cmdArg.draftId} is not found, or is already taken`);
       }
 
       await openCreateMsgDialog({
@@ -330,7 +330,7 @@ export function useAppPage(mobileMode?: boolean) {
       const cmdArg = params[0] as { msgId?: unknown };
       const msgId = cmdArg?.msgId;
       if (!msgId || typeof msgId !== 'string') {
-        await w3n.log('error', 'Invalid msgId passed in open inbox message command');
+        log.error('Invalid msgId passed in open inbox message command');
         return;
       }
 
@@ -456,14 +456,14 @@ export function useAppPage(mobileMode?: boolean) {
 
       unsub.value = w3n.shell!.watchStartCmds!({
         next: ({ cmd, params }: web3n.shell.commands.CmdParams) => handleExternalCommand({ cmd, params }),
-        error: err => console.error(`Error in listening to commands for inbox app:`, err),
-        complete: () => console.log(`Listening to commands for inbox app is closed by platform side.`),
+        error: err => log.error(`Error in listening to commands for inbox app`, err),
+        complete: () => log.info(`Listening to commands for inbox app is closed by platform side`),
       });
     } catch (e) {
       // Otherwise the overlay keeps spinning over an app that will not load.
       setCommonLoading(false);
       startupStatusText.value = '';
-      console.error('# APP MOUNTED ERROR => ', e);
+      log.error('Mounting the app failed', e);
       throw e;
     }
   });

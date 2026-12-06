@@ -19,6 +19,9 @@ import { NOTIFICATIONS_KEY, NotificationsPlugin } from '@v1nt1248/3nclient-lib/p
 import { useMessagesStore } from '@common/store';
 import { attachmentAvailabilityOf } from '@shared/utils/attachment-availability';
 import type { AttachmentInfo } from '@common/types';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('DownloadAttachments');
 
 export function useDownloadAttachments({
   msgId,
@@ -79,7 +82,7 @@ export function useDownloadAttachments({
           : { type: 'success', content: t('msg.attachments.writing.success') },
       );
     } catch (error) {
-      w3n.log('error', `Error downloading attachments of the message with id ${msgId}`, error);
+      log.error(`Error downloading attachments of the message with id ${msgId}`, error);
 
       $createNotice({
         type: 'error',
@@ -111,8 +114,7 @@ export function useDownloadAttachments({
         });
       }
     } catch (error) {
-      w3n.log(
-        'error',
+      log.error(
         `Error downloading the file '${attachment.fileName}' from the message with id ${msgId}`,
         error,
       );

@@ -28,6 +28,7 @@
   import { AttachmentInfo } from '@common/types';
   import type { FileInfo } from '@deno/types/inbox-srv.types';
   import { ATTACHMENT_COPY_THRESHOLD, MAX_ATTACHMENT_SIZE } from '@shared/constants/attachment-limits';
+  import { makeLogger } from '@shared/utils/logger';
   import AttachedItem from './attached-item.vue';
 
   const props = defineProps<{
@@ -40,6 +41,8 @@
     /** Something has to be sorted out before the message can be sent. */
     (event: 'update:blocked', value: boolean): void;
   }>();
+
+  const log = makeLogger('AttachToOutgoingMsg');
 
   const { t } = useI18n();
   const { $createNotice } = inject<NotificationsPlugin>(NOTIFICATIONS_KEY)!;
@@ -127,7 +130,7 @@
         innerValue.value.push(await attachFile(file, size));
         addedAny = true;
       } catch (error) {
-        w3n.log('error', `Error attaching the file '${file.name}' to the message ${props.msgId}`, error);
+        log.error(`Error attaching the file '${file.name}' to the message ${props.msgId}`, error);
 
         $createNotice({
           type: 'error',
@@ -174,7 +177,7 @@
         await unlinkFromMessage(id);
       }
     } catch (error) {
-      w3n.log('error', `Error removing the file '${fileName}' from the message ${props.msgId}`, error);
+      log.error(`Error removing the file '${fileName}' from the message ${props.msgId}`, error);
 
       $createNotice({
         type: 'error',
@@ -201,7 +204,7 @@
     // allSettled never rejects, so without this a failed removal is silent.
     for (const result of results) {
       if (result.status === 'rejected') {
-        w3n.log('error', `Error removing an attachment of the message ${props.msgId}`, result.reason);
+        log.error(`Error removing an attachment of the message ${props.msgId}`, result.reason);
       }
     }
 
@@ -214,7 +217,7 @@
     try {
       await removeAll();
     } catch (error) {
-      w3n.log('error', `Error removing attachments of the message ${props.msgId}`, error);
+      log.error(`Error removing attachments of the message ${props.msgId}`, error);
 
       $createNotice({
         type: 'error',
@@ -290,8 +293,7 @@
         const index = innerValue.value.findIndex(f => keyOf(f) === keyOf(item));
         index > -1 && (innerValue.value[index] = { id, fileName: item.fileName, size: item.size });
       } catch (error) {
-        w3n.log(
-          'error',
+        log.error(
           `Error copying the attachment '${item.fileName}' of message ${item.originMsgId} into the store`,
           error,
         );
@@ -331,11 +333,11 @@
       const results = await Promise.allSettled(pr);
       for (const result of results) {
         if (result.status === 'rejected') {
-          w3n.log('error', `Error linking an attachment to the message ${props.msgId}`, result.reason);
+          log.error(`Error linking an attachment to the message ${props.msgId}`, result.reason);
         }
       }
     } catch (error) {
-      w3n.log('error', `Error linking attachments to the message ${props.msgId}`, error);
+      log.error(`Error linking attachments to the message ${props.msgId}`, error);
 
       $createNotice({
         type: 'error',

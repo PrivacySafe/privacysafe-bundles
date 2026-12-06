@@ -17,6 +17,9 @@
 import { SQLiteOn3NStorage } from '../../shared/libs/sqlite-on-3nstorage/index.js';
 import { SingleProc } from '../../shared/utils/processes/single.ts';
 import { DB_FLUSH_DELAY_MS, DB_FLUSH_MAX_PENDING } from '../../shared/constants/db.ts';
+import { makeLogger } from '../../shared/utils/logger.ts';
+
+const log = makeLogger('DbWriter');
 
 /**
  * Batches writes of a database file.
@@ -103,7 +106,7 @@ export function makeDbWriter(sqlite: SQLiteOn3NStorage, label: string): DbWriter
   }
 
   function flushInBackground(): void {
-    flush().catch(err => w3n.log('error', `Failed to write ${label} database file`, err));
+    flush().catch(err => log.error(`Failed to write ${label} database file`, err));
   }
 
   return { scheduleSave, flush };

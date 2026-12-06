@@ -55,7 +55,6 @@
 
   const status = computed(() => getMessageStatusUiData({ message: props.message, t }));
 
-
   const errorStateDescription = computed(() => {
     if (!isEmpty(props.message.statusDescription)) {
       return getStatusDescriptionText({ t, statusDescription: props.message.statusDescription! });

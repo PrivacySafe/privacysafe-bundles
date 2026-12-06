@@ -11,6 +11,9 @@ import { handleSendingError, preparedMsgDataToOutgoingMsgView } from '@common/ut
 import { SYSTEM_FOLDERS } from '@common/constants';
 import type { IncomingMessageView, OutgoingMessageView, PreparedMessageData } from '@common/types';
 import PreFlightDialog from '@common/components/dialogs/pre-flight-dialog/pre-flight-dialog.vue';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('CreateMsg');
 
 export function useCreateMsgActions() {
   const $dialogs = inject<DialogsPlugin>(DIALOGS_KEY)!;
@@ -84,7 +87,7 @@ export function useCreateMsgActions() {
       // message failed leaves it in the outbox reading as such, which is what a
       // send that never reached delivery should look like. Happens when an
       // attachment's file has gone since the form checked it.
-      await w3n.log('error', `Message ${preparedMsgData.msgId} was not handed over for delivery`, err);
+      log.error(`Message ${preparedMsgData.msgId} was not handed over for delivery`, err);
       await upsertMessage({ ...preparedMsgData, status: 'error' });
     }
   }

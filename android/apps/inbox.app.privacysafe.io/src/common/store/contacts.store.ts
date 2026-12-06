@@ -19,6 +19,9 @@ import { defineStore } from 'pinia';
 import { contactsSrv, inboxSrv } from '@common/services/services-provider';
 import { canonicalAddressOrUndefined } from '@shared/utils/address-utils';
 import type { Person, PersonView } from '@common/types';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('ContactsStore');
 
 export const useContactsStore = defineStore('contacts', () => {
   const contactList = ref<Array<PersonView & { displayName: string }>>([]);
@@ -62,7 +65,7 @@ export const useContactsStore = defineStore('contacts', () => {
       }));
       return contactList.value;
     } catch (error) {
-      console.error(error);
+      log.error('Could not get the contact list', error);
     }
   }
 
@@ -70,7 +73,7 @@ export const useContactsStore = defineStore('contacts', () => {
     try {
       blacklist.value = (await (await contactsSrv()).getContactBlacklist()) ?? [];
     } catch (error) {
-      console.error(error);
+      log.error('Could not get the contact block list', error);
     }
     return blacklist.value;
   }
@@ -92,7 +95,7 @@ export const useContactsStore = defineStore('contacts', () => {
         blacklist.value = addresses.map(mail => ({ id: mail, mail }));
       }
     } catch (error) {
-      console.error(error);
+      log.warn('Could not prime the block list from the background component', error);
     }
   }
 
@@ -106,12 +109,12 @@ export const useContactsStore = defineStore('contacts', () => {
           blacklist.value = list ?? [];
         },
         error: error => {
-          console.error(error);
+          log.error('Watching the contact block list ended with an error', error);
           stopBlacklistWatch = undefined;
         },
       });
     } catch (error) {
-      console.error(error);
+      log.error('Could not start watching the contact block list', error);
     }
   }
 

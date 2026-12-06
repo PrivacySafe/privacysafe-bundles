@@ -11,6 +11,9 @@ import ConfirmationDialog from '@common/components/dialogs/confirmation-dialog/c
 import { inboxSrv } from '@common/services/services-provider';
 import { attachmentAvailabilityOf } from '@shared/utils/attachment-availability';
 import type { AttachmentInfo } from '@common/types';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('OpenAttachments');
 
 interface AttachmentMount {
   fs: web3n.files.ReadonlyFS;
@@ -337,13 +340,13 @@ export function useOpenAttachments({ t }: { t: (txt: string, placeholder?: Recor
         if (error instanceof AttachmentOpenTimeoutError && error.stage === 'opening') {
           // The OS may already have opened the file. End this request without
           // claiming success/failure or retrying; finally still clears its state.
-          console.info(
+          log.info(
             `No shell reply within ${ATTACHMENT_OPEN_TIMEOUT_MS}ms for attachment '${fileName}' ` +
               `of message '${msgId}'; the external application may already have opened it.`,
           );
           return;
         }
-        w3n.log('error', `Error opening attachment '${fileName}' of message '${msgId}'`, error);
+        log.error(`Error opening attachment '${fileName}' of message '${msgId}'`, error);
         let errorKey = 'msg.attachment.opening.error';
         if (error instanceof AttachmentOpenTimeoutError) {
           if (pendingAttachmentMount) {

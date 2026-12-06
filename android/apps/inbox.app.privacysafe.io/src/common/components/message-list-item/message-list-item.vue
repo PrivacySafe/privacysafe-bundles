@@ -73,7 +73,9 @@ this program. If not, see <http://www.gnu.org/licenses/>.
   const status = computed(() => getMessageStatusUiData({ message: props.item, t }));
 
   const statusDescription = computed(() => {
-    if (isEmpty(props.item.statusDescription)) {return '';}
+    if (isEmpty(props.item.statusDescription)) {
+      return '';
+    }
 
     return getStatusDescriptionText({ t, statusDescription: props.item.statusDescription! });
   });

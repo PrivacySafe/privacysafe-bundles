@@ -16,15 +16,18 @@
 */
 
 /**
- * A logger with levels, for code that runs in hot paths.
+ * A logger with levels, shared by the deno component and the windows. The same
+ * as the chat app's (chat.app.privacysafe.io, shared-libs/logger.ts), so that
+ * logs of all the apps read and grep alike. See doc/logging.md.
  *
- * Two things it is for:
+ * What it is for:
  *
+ *  - every line has one shape, `HH:MM:SS.mmm X [user] [Scope] message`, with
+ *    the level as a letter in the line itself - see composeLine();
  *  - `debug()` costs a comparison when diagnostics are off, and diagnostics are
- *    off by default. Signalling, track handling and delivery progress produce a
- *    line per event, and those lines were unconditional console output;
+ *    off by default;
  *  - everything goes through `w3n.log`, never `console`, so that a production
- *    build can drop console entirely (esbuild `drop: ['console']` for the Deno
+ *    build can drop console entirely (esbuild `drop: ['console']` for the deno
  *    bundle) without losing the diagnostics that are worth keeping.
  *
  * Diagnostics are switched on by the launcher's app configuration, and thus
@@ -107,8 +110,7 @@ export async function initDebugLogging(): Promise<boolean> {
     )) as web3n.files.ReadonlyFile;
     const { allowShowingDevtool } = await file.readJSON<{ allowShowingDevtool?: boolean }>();
     setDebugLogging(!!allowShowingDevtool);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (err) {
+  } catch {
     setDebugLogging(false);
   }
   return debugEnabled;
@@ -125,10 +127,9 @@ export interface Logger {
 /**
  * Wall-clock time of the line, in the `HH:MM:SS.mmm` shape.
  *
- * Put into the message itself, not left to the platform: what a call raises
- * questions about is the ORDER of events across the background process and the
- * call window, and the test-stand's aggregated output carries no time of its
- * own — so a heartbeat resend and the tile it explains could not be lined up.
+ * Put into the message itself, not left to the platform: what a log is read
+ * for is the ORDER of events across the deno component and the windows, and
+ * the test stand's aggregated output carries no time of its own.
  */
 function timeOfLine(): string {
   const now = new Date();
@@ -140,53 +141,63 @@ function timeOfLine(): string {
 }
 
 /**
- * Where a window's lines go besides its own devtools console: see log-relay.ts.
+ * The level of a line, as one letter right after its time.
  *
- * Unset in the background component, which needs no relay - its `w3n.log` lines
- * already reach the place everything is read from. That is also what keeps the
- * relay from feeding itself: only a window ever sets one.
+ * The platform does write the level of every entry, but on a header line of its
+ * own (`Log level: info.`), so grepping the messages never sees it. With the
+ * letter in the line itself, `grep ' E \['` gives the errors and
+ * `grep -E ' (E|W) \['` errors and warnings, still in time order. 'D' is a
+ * debug line: the platform has no such level and gets it as 'info'.
  */
-let logRelay: LogRelay | undefined = undefined;
+export type LevelMark = 'E' | 'W' | 'I' | 'D';
 
-export type LogRelay = (
-  type: 'error' | 'info' | 'warning', line: string, details?: unknown,
-) => void;
-
-export function setLogRelay(relay: LogRelay | undefined): void {
-  logRelay = relay;
-}
+const MARK_OF_TYPE: Record<'error' | 'info' | 'warning', LevelMark> = {
+  error: 'E',
+  warning: 'W',
+  info: 'I',
+};
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g;
 
-function emit(type: 'error' | 'info' | 'warning', scope: string, msg: string, details?: unknown): void {
+/**
+ * The line as it goes to the log: `HH:MM:SS.mmm X [user] [Scope] message`.
+ * Exported for the specs, which pin the shape that greps over logs rely on.
+ *
+ * One event, one line: messages quote things others chose - a file name, a
+ * subject - and a line break inside one used to forge log lines that look like
+ * the app's own (audit of 2026-11-26).
+ */
+export function composeLine(mark: LevelMark, scope: string, msg: string): string {
   const userPrefix = logUserAddress ? `[${logUserAddress}] ` : '';
-  // One event, one line: messages quote things others chose - a file name, a
-  // subject - and a line break inside one used to forge log lines that look
-  // like the app's own (audit of 2026-11-26).
-  const line = `${timeOfLine()} ${userPrefix}[${scope}] ${String(msg).replace(LINE_BREAKS, '⏎')}`;
-  w3n.log(type, line, details).catch(() => {
-    // Nothing sensible to do about a failing log, and certainly not another log
-  });
-  if (logRelay) {
-    // The composed line, not its parts: the relay's job is to carry it, and the
-    // side that prints it must not stamp it a second time.
-    try {
-      logRelay(type, line, details);
-    } catch {
-      // Same rule as above, and more so: the relay is diagnostics, and
-      // diagnostics may not break what they observe.
-    }
+  return `${timeOfLine()} ${mark} ${userPrefix}[${scope}] ${String(msg).replace(LINE_BREAKS, '⏎')}`;
+}
+
+function emit(
+  type: 'error' | 'info' | 'warning',
+  scope: string,
+  msg: string,
+  details?: unknown,
+  mark: LevelMark = MARK_OF_TYPE[type],
+): void {
+  const line = composeLine(mark, scope, msg);
+  try {
+    w3n.log(type, line, details).catch(() => {
+      // Nothing sensible to do about a failing log, and certainly not another log
+    });
+  } catch {
+    // A component without the log capability (or without w3n at all, as in a
+    // spec) must not fail on a log line.
   }
 }
 
 /**
- * A logger tagging its lines with the given scope, e.g. 'CallInChat'.
+ * A logger tagging its lines with the given scope, e.g. 'InboxSrv'.
  */
 export function makeLogger(scope: string): Logger {
   return {
     debug(msg, details) {
       if (debugEnabled) {
-        emit('info', scope, msg, details);
+        emit('info', scope, msg, details, 'D');
       }
     },
     info(msg, details) {

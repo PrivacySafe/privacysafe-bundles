@@ -24,6 +24,9 @@ import type { Nullable } from '@v1nt1248/3nclient-lib';
 import type { AttachmentInfo, IncomingMessageView, MessageThread, OutgoingMessageView } from '@common/types';
 import type { InboxUpdateEvent } from '@deno/types/inbox-srv.types';
 import ConfirmationDialog from '@common/components/dialogs/confirmation-dialog/confirmation-dialog.vue';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('MessagesStore');
 
 function toCachedMessage(
   msg: IncomingMessageView | OutgoingMessageView,
@@ -194,7 +197,7 @@ export const useMessagesStore = defineStore('messages', () => {
         await deleteMessages(messageIds);
         return true;
       } catch (error) {
-        w3n.log('error', `Error while delete messages ${messageIds.join(', ')}`, error);
+        log.error(`Error while delete messages ${messageIds.join(', ')}`, error);
         return false;
       }
     }

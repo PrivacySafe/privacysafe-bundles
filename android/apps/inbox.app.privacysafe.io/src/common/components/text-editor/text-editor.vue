@@ -224,7 +224,7 @@
 </template>
 
 <style lang="scss" module>
-  @use '@common/assets/styles/_mixins' as mixins;
+  @use '@common/assets/styles/mixins' as mixins;
 
   .editor {
     position: relative;
@@ -349,7 +349,7 @@
       background-color: var(--color-bg-chat-bubble-other-quote);
       padding: var(--blockquote-padding);
 
-      &:before {
+      &::before {
         content: '';
         position: absolute;
         left: 7px;

@@ -230,6 +230,7 @@
     background-color: var(--color-bg-block-primary-default);
     border-radius: var(--spacing-m);
   }
+
   .body {
     position: relative;
     width: 100%;

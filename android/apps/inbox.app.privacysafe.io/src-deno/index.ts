@@ -63,7 +63,7 @@ const userIdPromise = w3n.mailerid!.getUserId();
 initDebugLogging()
   .then(() => userIdPromise)
   .then(setLogUserAddress)
-  .catch(err => w3n.log('error', `Failed to set up logging of the inbox backend`, err));
+  .catch(err => log.error(`Failed to set up logging of the inbox backend`, err));
 
 // Phase timings of the start, reported as one line at the end. This is where a
 // regression in how long the app takes to answer becomes visible - and there is
@@ -199,8 +199,7 @@ try {
 } catch (err) {
   startup.fail(err);
   inboxSrvDeferred.reject(err);
-  w3n.log(
-    'error',
+  log.error(
     `Error in a startup of instance with main services for inbox. Can't proceed, and will close the whole component.`,
     err,
   );

@@ -21,6 +21,9 @@ import { NOTIFICATIONS_KEY, NotificationsPlugin } from '@v1nt1248/3nclient-lib/p
 import { timeInSecondsToString } from '@common/utils';
 import { usePlayableAttachment } from '@common/composables/usePlayableAttachment';
 import type { AttachmentInfo } from '@common/types';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('AudioView');
 
 export function useAudioView({ item, incomingMsgId }: { item: AttachmentInfo; incomingMsgId?: string }) {
   const { $createNotice } = inject<NotificationsPlugin>(NOTIFICATIONS_KEY)!;
@@ -129,7 +132,7 @@ export function useAudioView({ item, incomingMsgId }: { item: AttachmentInfo; in
         render2();
         break;
       default:
-        console.error('Unknown audio visualization');
+        log.warn('Unknown audio visualization');
         break;
     }
   }

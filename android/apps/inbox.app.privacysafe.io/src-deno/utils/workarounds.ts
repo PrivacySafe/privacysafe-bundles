@@ -14,6 +14,10 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
+import { makeLogger } from '../../shared/utils/logger.ts';
+
+const log = makeLogger('Workarounds');
+
 export async function ensureDefaultAnonSenderMaxMsgSize(defaultMsgSize: number): Promise<void> {
   try {
     const anonPolicy = await w3n.mail!.config.getOnServer('anon-sender/policy');
@@ -25,6 +29,6 @@ export async function ensureDefaultAnonSenderMaxMsgSize(defaultMsgSize: number):
       });
     }
   } catch (error) {
-    w3n.log('error', `Fail in checking and setting anonymous sender max message size`, error);
+    log.error(`Fail in checking and setting anonymous sender max message size`, error);
   }
 }

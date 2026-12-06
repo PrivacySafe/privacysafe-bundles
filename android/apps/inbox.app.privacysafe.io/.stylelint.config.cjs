@@ -49,5 +49,15 @@ module.exports = {
       },
     ],
     'declaration-property-value-keyword-no-deprecated': [true, { ignoreKeywords: ['break-word'] }],
+    'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['deep', 'global', 'slotted'] }],
   },
+
+  overrides: [
+    {
+      files: ['**/*.scss'],
+      rules: {
+        'selector-pseudo-class-no-unknown': [true, { ignorePseudoClasses: ['global'] }],
+      },
+    },
+  ],
 };

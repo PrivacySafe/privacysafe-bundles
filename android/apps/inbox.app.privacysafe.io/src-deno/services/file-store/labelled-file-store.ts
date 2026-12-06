@@ -17,6 +17,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { NamedProcs } from '../../../shared/utils/processes/named-procs.ts';
 import { generateFastRandomString } from '../../../shared/utils/generate-random-string.ts';
+import { makeLogger } from '../../../shared/utils/logger.ts';
+
+const log = makeLogger('FileStore');
 
 type FileException = web3n.files.FileException;
 type XAttrsChanges = web3n.files.XAttrsChanges;
@@ -332,7 +335,7 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
       const file = await getFile(id);
       await targetFile.copy(file);
     } catch (err) {
-      w3n.log('error', `Error while downloading file with ID ${id}`, err);
+      log.error(`Error while downloading file with ID ${id}`, err);
       // Rethrown, or the caller reports a save that did not happen as a success.
       throw wrapErr(err, `Fail to download file with id ${id}`);
     }
@@ -351,7 +354,7 @@ export async function makeLabelledFileStore(localFS: WritableFS): Promise<Labell
       } catch (err) {
         failedIds.push(id);
         lastErr = err;
-        w3n.log('error', `Error while downloading file with ID ${id}`, err);
+        log.error(`Error while downloading file with ID ${id}`, err);
       }
     }
     if (failedIds.length > 0) {

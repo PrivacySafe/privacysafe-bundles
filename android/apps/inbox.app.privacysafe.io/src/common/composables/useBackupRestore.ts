@@ -112,7 +112,7 @@ export function useBackupRestore() {
         { filters: [{ name: 'ZIP Archive', extensions: ['zip'] }] },
       );
     } catch (err) {
-      await w3n.log('info', 'Could not open the file dialog to pick a backup archive', err);
+      log.info('Could not open the file dialog to pick a backup archive', err);
       return null;
     }
 
@@ -158,7 +158,7 @@ export function useBackupRestore() {
    */
   async function askBackupPassphrase(): Promise<{ passphrase?: string } | undefined> {
     if (!isSubtleCryptoAvailable()) {
-      await w3n.log('info', 'Backups cannot be encrypted in this runtime');
+      log.info('Backups cannot be encrypted in this runtime');
       return {};
     }
 
@@ -287,7 +287,7 @@ export function useBackupRestore() {
       onRestoreProgress(null);
       return !!outcome?.restored;
     } catch (err) {
-      await w3n.log('error', 'Restoring a backup failed', err);
+      log.error('Restoring a backup failed', err);
       onRestoreProgress({ stage: 'error', totalItems: 0, processedItems: 0, percent: 0 });
       $createNotice({ type: 'error', content: t('backup.restore.error'), duration: 4000 });
       setTimeout(() => onRestoreProgress(null), 3000);
@@ -346,7 +346,7 @@ export function useBackupRestore() {
     try {
       opened = await openPickedArchive(fileBytes);
     } catch (err) {
-      await w3n.log('error', 'Reading the backup archive failed', err);
+      log.error('Reading the backup archive failed', err);
       reportArchiveError('corrupted_archive');
       return false;
     }
@@ -418,7 +418,7 @@ export function useBackupRestore() {
       });
       return true;
     } catch (err) {
-      await w3n.log('error', 'Restoring from automatic backups failed', err);
+      log.error('Restoring from automatic backups failed', err);
       $createNotice({ type: 'error', content: t('autoBackup.restore.error'), duration: 4000 });
       return false;
     }

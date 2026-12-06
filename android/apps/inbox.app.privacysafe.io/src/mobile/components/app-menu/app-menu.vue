@@ -138,7 +138,7 @@
 </template>
 
 <style lang="scss" module>
-  @use '@common/assets/styles/_mixins' as mixins;
+  @use '@common/assets/styles/mixins' as mixins;
 
   .appMenu {
     --app-menu-header-heigh: 64px;

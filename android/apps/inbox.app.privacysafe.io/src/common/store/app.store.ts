@@ -17,12 +17,15 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { inboxSrv } from '@common/services/services-provider';
-import { SystemSettings, getActiveTheme } from '@common/utils/ui-settings';
+import { SystemSettings, getActiveTheme, type SettingsJSON } from '@common/utils/ui-settings';
 import type { ThemeId } from '@v1nt1248/3nclient-lib/plugins';
 import type { AvailableLanguage, AppState, AppConfig } from '@common/types';
 import type { SyncActivityView } from '@deno/services/sync/sync-activity';
 import { blobFromDataURL } from '../utils/image-files';
 import { useI18n } from 'vue-i18n';
+import { makeLogger, setDebugLogging } from '@shared/utils/logger';
+
+const log = makeLogger('AppStore');
 
 export const useAppStore = defineStore('app', () => {
   const appVersion = ref<string>('');
@@ -119,7 +122,7 @@ export const useAppStore = defineStore('app', () => {
         const imgBlob = blobFromDataURL(dataURL);
         customLogoSrc.value = URL.createObjectURL(imgBlob);
       } catch (err) {
-        console.error(`Parsing dataURL with customLogo throws error:`, err);
+        log.warn(`Parsing dataURL with customLogo throws error`, err);
       }
     } else {
       customLogoSrc.value = undefined;
@@ -133,10 +136,22 @@ export const useAppStore = defineStore('app', () => {
    */
   let unsubFromConfigWatch: (() => void) | undefined = undefined;
 
+  /**
+   * The diagnostics switch of shared/utils/logger.ts follows the launcher's
+   * `allowShowingDevtool` (see doc/logging.md): main.ts reads it once at start,
+   * and following its changes here makes switching it in the launcher take
+   * effect without restarting the window.
+   */
+  function applyDebugLoggingFlag(config: Partial<SettingsJSON>): void {
+    setDebugLogging(!!config.allowShowingDevtool);
+  }
+
   async function readAndStartWatchingAppConfig(): Promise<void> {
     try {
       const config = await SystemSettings.makeResourceReader();
-      const { lang, colorTheme, customLogo } = await config.getAll();
+      const settings = await config.getAll();
+      const { lang, colorTheme, customLogo } = settings;
+      applyDebugLoggingFlag(settings);
       setLang(lang);
       setColorTheme(getActiveTheme(colorTheme));
       setCustomLogo(customLogo);
@@ -145,13 +160,14 @@ export const useAppStore = defineStore('app', () => {
       unsubFromConfigWatch = config.watchConfig({
         next: appConfig => {
           const { lang, colorTheme, customLogo } = appConfig;
+          applyDebugLoggingFlag(appConfig);
           setLang(lang);
           setColorTheme(getActiveTheme(colorTheme));
           setCustomLogo(customLogo);
         },
       });
     } catch (e) {
-      console.error('Load the app config error: ', e);
+      log.error('Loading the app config failed', e);
     }
   }
 

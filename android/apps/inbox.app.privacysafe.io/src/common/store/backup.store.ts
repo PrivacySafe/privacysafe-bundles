@@ -24,6 +24,9 @@ import { packEncryptedContainer } from '@common/utils/backup-container';
 import { skippedAttachmentsLines } from '@common/utils/skipped-attachments';
 import type { Ui3nNotificationProps } from '@v1nt1248/3nclient-lib';
 import type { BackupProgress, RestoreProgress, SkippedAttachment } from '@deno/types/backup.types';
+import { makeLogger } from '@shared/utils/logger';
+
+const log = makeLogger('BackupStore');
 
 /** Only what these workflows need of vue-i18n's `t`, so it can be passed in. */
 export type Translate = (key: string, named?: Record<string, unknown>) => string;
@@ -120,7 +123,7 @@ export const useBackupStore = defineStore('backup', () => {
     try {
       await inboxSrv.cancelBackupArchive();
     } catch (err) {
-      await w3n.log('info', 'Could not cancel the backup being created', err);
+      log.info('Could not cancel the backup being created', err);
     } finally {
       reportCancellation(t, $createNotice);
     }
@@ -128,12 +131,12 @@ export const useBackupStore = defineStore('backup', () => {
 
   function handleBackupError(err: unknown, t: Translate, $createNotice: CreateNotice): boolean {
     if (isBackupCancelledError(err)) {
-      w3n.log('info', 'Creation of a backup was cancelled');
+      log.info('Creation of a backup was cancelled');
       reportCancellation(t, $createNotice);
       return false;
     }
 
-    w3n.log('error', 'Creation of a backup failed', err);
+    log.error('Creation of a backup failed', err);
 
     onBackupProgress({ stage: 'error', totalFiles: 0, processedFiles: 0, percent: 0 });
     $createNotice({

@@ -111,7 +111,7 @@
 </template>
 
 <style lang="scss" module>
-  @use '@common/assets/styles/_mixins' as mixin;
+  @use '@common/assets/styles/mixins' as mixin;
 
   .preFlightDialog {
     position: relative;
