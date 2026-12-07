@@ -90,8 +90,18 @@ export type BackendVerdict =
 export class BackendUnreachableError extends Error {
   readonly backendUnreachable = true;
 
-  constructor(what: string, readonly cause?: unknown) {
-    super(`The chat background service did not answer a ping while '${what}' was pending`);
+  /**
+   * `stuckForMillis` set means the component did answer its pings and only this
+   * call never came back - a different finding, and the message must not claim
+   * a missed ping (2026-12-06: it did, about a component that was alive).
+   */
+  constructor(what: string, readonly cause?: unknown, stuckForMillis?: number) {
+    super(
+      (stuckForMillis === undefined)
+        ? `The chat background service did not answer a ping while '${what}' was pending`
+        : `'${what}' has not returned within ${Math.round(stuckForMillis / 1000)}s `
+          + `though the chat background service answers pings`,
+    );
     this.name = 'BackendUnreachableError';
   }
 }
@@ -155,9 +165,19 @@ export async function callBackend<T>(
   opts?: {
     windowMillis?: number;
     onStillStarting?: (status: ComponentStatus) => void;
+    /**
+     * For a call whose duration is set by the network rather than by the
+     * component, such as a refresh fetching inbox messages one by one: while
+     * the component answers 'ready', keep waiting (within the same bound of
+     * windows) instead of calling the call stuck. Only a missed ping ends it.
+     * One server request waiting ~45s for its timeout made a live component
+     * look dead on 2026-12-06.
+     */
+    patientWhileReady?: boolean;
   },
 ): Promise<T> {
   const windowMillis = opts?.windowMillis ?? FIRST_CALL_WINDOW_MILLIS;
+  const startedAt = Date.now();
   const callProc = call();
   // Rejections are consumed by the races below; without this a window that
   // ends before the call does turns its later failure into an unhandled
@@ -189,6 +209,11 @@ export async function callBackend<T>(
       // launch into a broken one. Say so and keep waiting.
       log.info(`'${what}' waits on a service still starting (${describeStartingStatus(verdict.status)})`);
       opts?.onStillStarting?.(verdict.status);
+    } else if (opts?.patientWhileReady) {
+      log.info(
+        `'${what}' is still running after ${Math.round((Date.now() - startedAt) / 1000)}s; `
+          + `the background service answers pings, so waiting on`,
+      );
     } else {
       // Ready, yet this call has not returned. One more window, and then it is
       // the call that is stuck rather than the start.
@@ -203,7 +228,7 @@ export async function callBackend<T>(
         if (!(err as { windowElapsed?: boolean })?.windowElapsed) {
           throw err;
         }
-        throw new BackendUnreachableError(what);
+        throw new BackendUnreachableError(what, undefined, Date.now() - startedAt);
       }
     }
   }

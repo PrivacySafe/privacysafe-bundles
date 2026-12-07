@@ -50,6 +50,7 @@ import {
   queueSyncPhantom,
 } from '../mail-sending-service/sync-phantoms.ts';
 import { msgEntityId } from '../chat-service/utils/sync-versions.ts';
+import { handleInvitationSendingProgress } from '../mail-sending-service/index.ts';
 import { makeLogger } from '../../../shared-libs/logger.ts';
 
 const log = makeLogger('DeliveryReconcile');
@@ -264,6 +265,12 @@ export function startDeliveryReconcile({
           } catch (err) {
             log.error(`Failed to remove completed sync delivery ${id}`, err);
           }
+        } else if (meta?.chatMessageType === 'invitation') {
+          // A finished invitation-type delivery is either one whose event never
+          // reached the monitor, or a failed one left on the list for its resend
+          // (invitation-resend.ts) - in this run (the handler skips it) or in one
+          // a restart cut short. The handler decides: resend, or remove.
+          await handleInvitationSendingProgress({ data: { id, progress: info }, db });
         }
         continue;
       }

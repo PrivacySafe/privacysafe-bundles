@@ -27,7 +27,7 @@
 // messages (doc/04-multi-device-sync.md), so chat messages, synchronization
 // and call signalling all go through the mail server.
 //
-// Pure, and imported by a deno test (ci/connectivity-status.test.ts): the type
+// Pure, and imported by a deno test (unit-tests/connectivity-status.test.ts): the type
 // comes by a relative path, not through the GUI's path aliases.
 import type { ConnectivityStatus } from '../../../types/app.types.ts';
 import type { ServerReachability } from '../../../types/services.types.ts';

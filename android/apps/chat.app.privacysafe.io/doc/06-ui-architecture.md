@@ -170,7 +170,7 @@ flowchart TB
 отправлялось, не приходило и не синхронизировалось. Теперь «online» — это утверждение, что сервер
 ответил. Правило перенесено из Inbox. Чистая логика лежит в
 [connectivity-status.ts](../src-main/common/utils/connectivity-status.ts), тесты — в
-[ci/connectivity-status.test.ts](../ci/connectivity-status.test.ts). Источников три:
+[unit-tests/connectivity-status.test.ts](../unit-tests/connectivity-status.test.ts). Источников три:
 
 1. **События платформы** `w3n.connectivity.watch()`. Учитываются только события inbox-сокета:
    `connected`/`heartbeat` значат «сервер есть», `disconnected`/`heartbeat-skip` — «нет».

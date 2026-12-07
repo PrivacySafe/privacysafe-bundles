@@ -507,7 +507,7 @@ Resync-трафик делит ASMail-доставку с сигналингом
 не понимает: при известном ей чате конверта пишет одно предупреждение, при неизвестном —
 буферизует запрос, и он выбрасывается через 15 дней.
 
-Покрыто [ci/chats-resync.test.ts](../ci/chats-resync.test.ts) (`pnpm test:chats-resync`): живой
+Покрыто [unit-tests/chats-resync.test.ts](../unit-tests/chats-resync.test.ts) (`pnpm test:chats-resync`): живой
 случай целиком (фантом → запрос → ответ → чат, история, дренаж буфера), повтор запроса всех чатов до ответа и его окно, однократный ответ на повторы, однократный ответ,
 молчание без чатов, первый запуск, стартовый проход, надгробие, звонок, `invited` → `on` и
 неприкосновенность очищенной истории.
@@ -551,7 +551,7 @@ Resync-трафик делит ASMail-доставку с сигналингом
 `catchUpChatOpenedForReceiving()` в
 [incoming-messages.ts](../src-deno/services/chat-service/incoming-messages.ts) запускает
 `forceRefreshChat()` по этому чату. Без этого watermark ушёл бы дальше, и сообщения собеседника
-остались бы в ящике непрочитанными. Спеки — [ci/invitation-sync.test.ts](../ci/invitation-sync.test.ts).
+остались бы в ящике непрочитанными. Спеки — [unit-tests/invitation-sync.test.ts](../unit-tests/invitation-sync.test.ts).
 
 ## 6. Сценарии
 

@@ -25,7 +25,13 @@ import { stringifyErr } from '@tests/lib-common/exceptions/error';
 import { logErr } from './test-page-utils';
 import { removeInboxLeftoversOfEarlierRuns } from '@tests/libs-for-tests/inbox-cleanup';
 
-// eslint-disable-next-line @typescript-eslint/no-invalid-void-type
+declare const w3n: web3n.testing.CommonW3N;
+
+/**
+ * Must match the template of the users in stress-test/test-setup.json.
+ */
+const STRESS_USER_PREFIX = 'test_user_';
+
 const { promise, reject, resolve } = defer<void>();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).preTestProc = promise;
@@ -43,20 +49,57 @@ const routerForTestApp = createRouter({
   ]
 });
 
-// The inbox first: see removeInboxLeftoversOfEarlierRuns for why, and why it
-// has to happen before initializeServices() starts the background component.
-removeInboxLeftoversOfEarlierRuns()
-.then(() => initializeServices())
-.then(() => {
-  const app = createApp(TestApp, { reject, resolve });
-  setupMainApp(app, routerForTestApp);
-  app.mount(`#test-app-vue`);
-})
-.catch(err => {
-  // The reason goes into the message itself: the stand's log serializes the
-  // error argument with JSON.stringify, and an RPC exception comes out of that
-  // as `{}` - which is exactly what the run of 2026-08-14 printed instead of
-  // naming the service that timed out.
-  logErr(`Failed to initialize test app: ${stringifyErr(err)}`, err);
+/**
+ * Tells an ASMail load run (stress-test/) from the ordinary suite.
+ *
+ * The two stands differ in how their users are named: the load stand's are
+ * `test_user_*`, while the ordinary suite's are `chat app ... tester ...`.
+ * Reading this window's own id is enough, and it neither probes a user that
+ * may not exist nor touches the ordinary flow.
+ */
+async function isAsmailStressRun(): Promise<boolean> {
+  try {
+    const { userId } = await w3n.testStand.staticTestInfo();
+    return (typeof userId === 'string') && userId.startsWith(STRESS_USER_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
+function startTestSuite(): void {
+  // The inbox first: see removeInboxLeftoversOfEarlierRuns for why, and why it
+  // has to happen before initializeServices() starts the background component.
+  removeInboxLeftoversOfEarlierRuns()
+  .then(() => initializeServices())
+  .then(() => {
+    const app = createApp(TestApp, { reject, resolve });
+    setupMainApp(app, routerForTestApp);
+    app.mount(`#test-app-vue`);
+  })
+  .catch(err => {
+    // The reason goes into the message itself: the stand's log serializes the
+    // error argument with JSON.stringify, and an RPC exception comes out of that
+    // as `{}` - which is exactly what the run of 2026-08-14 printed instead of
+    // naming the service that timed out.
+    logErr(`Failed to initialize test app: ${stringifyErr(err)}`, err);
+    reject(err);
+  });
+}
+
+async function start(): Promise<void> {
+  if (await isAsmailStressRun()) {
+    // preTestProc is deliberately left pending: boot1.js waits on it before it
+    // starts jasmine, so no spec runs in a load window, and the load module is
+    // what ends the run (see its orchestrator).
+    const { userNum } = await w3n.testStand.staticTestInfo();
+    const { runAsmailStress } = await import('../../stress-test/asmail-stress');
+    await runAsmailStress(userNum);
+    return;
+  }
+  startTestSuite();
+}
+
+start().catch(err => {
+  logErr(`Failed to start the test app: ${stringifyErr(err)}`, err);
   reject(err);
 });

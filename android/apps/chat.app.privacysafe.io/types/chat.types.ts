@@ -21,6 +21,7 @@ import type {
   ChatMessageId,
   ChatSystemMessageData,
   ChatMessageType,
+  ChatInvitationMsgV1,
 } from './asmail-msgs.types';
 import type { AddressCheckResult } from './services.types.ts';
 import type { ChatSettings } from '../src-deno/types/index.ts';
@@ -378,4 +379,18 @@ export interface LocalMetadataInDelivery {
    * the component would point at a row that has since been released again.
    */
   syncJournalRowId?: number;
+  /**
+   * What an 'invitation' delivery carries: `inviteData.type` - an invitation,
+   * an acceptance ('invite-acceptance'), or a members update. Diagnostics only:
+   * it lets a failed delivery be logged as what it was.
+   */
+  invitationKind?: string;
+  /**
+   * The body of an 'invitation' delivery, kept for sending it again: the
+   * platform has no way to give back what was handed to it, and does not retry
+   * a failed recipient itself (see invitation-resend.ts).
+   */
+  invitationBody?: ChatInvitationMsgV1;
+  /** Which resend of an 'invitation' delivery this is; absent on the first sending. */
+  resendAttempt?: number;
 }

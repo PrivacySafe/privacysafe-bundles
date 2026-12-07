@@ -25,7 +25,7 @@
  * or is shown as something it is not. See the audit of 2026-11-26.
  *
  * Pure functions only, so that each rule is tested on its own
- * (ci/peer-input-checks.test.ts).
+ * (unit-tests/peer-input-checks.test.ts).
  */
 
 import {

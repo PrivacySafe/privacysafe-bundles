@@ -18,7 +18,7 @@
 /**
  * The pure half of the ICE diagnostics (see ice-diagnostics.ts): counting,
  * parsing and formatting, with no timers, no peer connection and no imports,
- * so that ci/ice-diagnostics.test.ts can load it under plain Deno.
+ * so that unit-tests/ice-diagnostics.test.ts can load it under plain Deno.
  *
  * What these lines are for: a call that never connects used to leave nothing
  * in the log file but "connecting ... failed" (GrapheneOS, 2026-11-30). Which

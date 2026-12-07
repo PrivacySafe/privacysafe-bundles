@@ -50,7 +50,7 @@ import {
 import { makeDbRecordException } from '../../../utils/exceptions.ts';
 import { replaceSystemNotification } from '../../../utils/system-notifications.ts';
 import { generateChatMessageId } from '../../../../shared-libs/chat-ids.ts';
-import { includesAddress } from '../../../../shared-libs/address-utils.ts';
+import { areAddressesEqual, includesAddress } from '../../../../shared-libs/address-utils.ts';
 import { toCanonicalAddress } from '../../../../shared-libs/address-utils.ts';
 import { inviteChatId, serializeInvitation } from './_common.ts';
 import { chatIdOfGroupChat, chatIdOfOTOChat, excludeAddrFrom } from './_chats-related-methods.ts';
@@ -62,6 +62,56 @@ import { findMemberKey, isAddressList, isMembersRecord, normalizeChatName } from
 import { makeLogger } from '../../../../shared-libs/logger.ts';
 
 const log = makeLogger('ChatCreation');
+
+/**
+ * The user's own latest invitation among a chat's non-regular records: the one
+ * an acceptance answers.
+ */
+export function latestOwnInvitation(msgs: MsgDbEntry[]): MsgDbEntry | undefined {
+  let latest: MsgDbEntry | undefined;
+  for (const msg of msgs) {
+    if ((msg.chatMessageType !== 'invitation') || msg.isIncomingMsg) { continue; }
+    if (!latest || (msg.timestamp > latest.timestamp)) {
+      latest = msg;
+    }
+  }
+  return latest;
+}
+
+/** Id prefix of the displayable "has accepted the invitation" record. */
+const ACCEPTANCE_RECORD_PREFIX = 'accept-invitation:';
+
+/**
+ * Whether the chat already shows `sender`'s acceptance by a record made from
+ * some other incoming message than `inboxMsgId`.
+ *
+ * That is a duplicate acceptance - an acceptance is resent when its delivery
+ * reported a failure (invitation-resend.ts), and one the server did take in
+ * spite of the reported failure arrives twice. The same inbox message seen
+ * again (catch-up scans list it for as long as it stays in the inbox) is not a
+ * duplicate here: its record has its own id and is left to the usual path.
+ */
+export function hasAcceptanceRecordFromOtherMsg(
+  msgs: MsgDbEntry[],
+  sender: string,
+  inboxMsgId: string,
+): boolean {
+  const ownRecordId = `${ACCEPTANCE_RECORD_PREFIX}${inboxMsgId}`;
+  return msgs.some(msg => {
+    if ((msg.chatMessageType !== 'system') || !msg.chatMessageId.startsWith(ACCEPTANCE_RECORD_PREFIX)) {
+      return false;
+    }
+    if (msg.chatMessageId === ownRecordId) {
+      return false;
+    }
+    try {
+      const { event, value } = JSON.parse(msg.body ?? '') as { event?: string; value?: { sender?: string } };
+      return (event === 'accept:invitation') && !!value?.sender && areAddressesEqual(value.sender, sender);
+    } catch {
+      return false;
+    }
+  });
+}
 
 export async function chatCreation({
   data,
@@ -194,7 +244,7 @@ export async function chatCreation({
     dedupeKey: string;
     timestamp: number;
   }) {
-    const chatMessageId = `accept-invitation:${dedupeKey}`;
+    const chatMessageId = `${ACCEPTANCE_RECORD_PREFIX}${dedupeKey}`;
     const existingMsg = await data.getMessage({ chatId, chatMessageId });
     if (existingMsg) {
       // Already created - this is a redelivery within the deferred inbox
@@ -515,34 +565,94 @@ export async function chatCreation({
     // invited the user ('invited' here) used to switch the chat on by sending an
     // acceptance of its own, without the user ever deciding.
     if (chat.status !== 'initiated') {
-      log.warn(`Acceptance from ${chat.peerCAddr} of a chat in status ${chat.status}; ignoring it`);
+      if (chat.status === 'on') {
+        // Already applied: the catch-up started by switching the chat on reads
+        // this very acceptance again, and a resent one (invitation-resend.ts)
+        // may come twice. Neither is anything to be warned about.
+        log.info(`Acceptance from ${chat.peerCAddr} of a chat already on; ignoring it`);
+      } else {
+        log.warn(`Acceptance from ${chat.peerCAddr} of a chat in status ${chat.status}; ignoring it`);
+      }
       await data.scheduleInboxMsgRemoval(msgId);
       return false;
     }
 
-    // update chat db record
-    {
-      const name = normalizeChatName(chatParams?.name);
-      const updatedChat = await data.updateOTOChatRecord(chat.peerCAddr, {
-        ...(name && { name }),
-        status: 'on',
-      });
-
-      updatedChat && emit.chat.updated(updatedChat);
-    }
-
-    // update messages db record
-    const msg = await data.getMessage(id);
-    if (msg && msg.status !== 'read') {
-      // XXX add in history of this message an update of name with acceptance?
-      const updatedMsg = await data.updateMessageRecord(id, {
-        status: 'read',
-      });
-
-      updatedMsg && emit.message.updated(updatedMsg);
-    }
+    await switchOTOChatOn(chat, id, normalizeChatName(chatParams?.name));
 
     await data.scheduleInboxMsgRemoval(msgId);
+    return true;
+  }
+
+  /**
+   * What an acceptance does to a one-to-one chat the user started: the chat
+   * goes 'on', and the user's own invitation is marked read - which is what
+   * the GUI shows as "accepted" in place of "pending".
+   */
+  async function switchOTOChatOn(
+    chat: OTOChatDbEntry,
+    invitationId: ChatMessageId | undefined,
+    name?: string,
+  ): Promise<void> {
+    const updatedChat = await data.updateOTOChatRecord(chat.peerCAddr, {
+      ...(name && { name }),
+      status: 'on',
+    });
+    updatedChat && emit.chat.updated(updatedChat);
+
+    if (!invitationId) {
+      return;
+    }
+    const msg = await data.getMessage(invitationId);
+    if (msg && msg.status !== 'read') {
+      // XXX add in history of this message an update of name with acceptance?
+      const updatedMsg = await data.updateMessageRecord(invitationId, {
+        status: 'read',
+      });
+      updatedMsg && emit.message.updated(updatedMsg);
+    }
+  }
+
+  /**
+   * Switches on a one-to-one chat the user started when a regular message
+   * comes from the invited peer while the chat still waits for the acceptance.
+   *
+   * The peer's client sends regular messages only after accepting, so such a
+   * message is itself the acceptance. Waiting for the acceptance message alone
+   * left the user with "pending" and none of the peer's replies whenever that
+   * one message was lost, could not be opened, or simply came late (2026-12-06:
+   * a user reported exactly this while the peer was already writing). The
+   * sender of an ASMail message is vouched for by the platform, and a
+   * one-to-one chat id is the peer's address, so only the invited peer can do
+   * this, and only in a chat the user opened to them.
+   *
+   * Returns whether the chat was switched on. The inbox message is not touched:
+   * it is an ordinary message and goes on along the ordinary path.
+   */
+  async function acceptOTOChatImplicitly(
+    chat: OTOChatDbEntry,
+    message: ChatIncomingMessage,
+  ): Promise<boolean> {
+    if (chat.status !== 'initiated') {
+      return false;
+    }
+    const chatId = chatIdOfOTOChat(chat);
+    const invitation = latestOwnInvitation(data.getNotRegularMessagesByChat(chatId));
+
+    log.warn(
+      `Chat with ${chat.peerCAddr} switched on by regular message ${message.msgId}: `
+        + `no acceptance of invitation ${invitation?.chatMessageId ?? '(none on record)'} has arrived`,
+    );
+
+    await switchOTOChatOn(
+      chat,
+      invitation && { chatId, chatMessageId: invitation.chatMessageId },
+    );
+    await createDisplayableSystemMessage({
+      chatId,
+      sender: message.sender,
+      dedupeKey: message.msgId,
+      timestamp: message.deliveryTS,
+    });
     return true;
   }
 
@@ -563,6 +673,24 @@ export async function chatCreation({
     if (!senderKey) {
       log.warn(
         `Acceptance from ${incomingMessage.sender}, who is not a member of group ${chat.chatId}; ignoring it`,
+      );
+      await data.scheduleInboxMsgRemoval(incomingMessage.msgId);
+      return false;
+    }
+
+    // A second delivery of an acceptance already applied: a second "accepted"
+    // record and another members update to everybody would be all it adds.
+    // Both conditions, not hasAccepted alone: a phantom from the user's other
+    // device may set hasAccepted before this device has made its record.
+    if (
+      chat.members[senderKey]?.hasAccepted
+      && hasAcceptanceRecordFromOtherMsg(
+        data.getNotRegularMessagesByChat(chatId), incomingMessage.sender, incomingMessage.msgId,
+      )
+    ) {
+      log.info(
+        `Acceptance ${incomingMessage.msgId} from ${incomingMessage.sender} in group ${chat.chatId} `
+          + `is a duplicate of one already applied; removing it`,
       );
       await data.scheduleInboxMsgRemoval(incomingMessage.msgId);
       return false;
@@ -914,6 +1042,7 @@ export async function chatCreation({
     createGroupChat,
     handleChatInvitation,
     handleInvitationAcceptance,
+    acceptOTOChatImplicitly,
     handleUpdateMembersInvitationData,
     acceptChatInvitation,
   };

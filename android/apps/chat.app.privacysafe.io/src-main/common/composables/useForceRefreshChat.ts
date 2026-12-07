@@ -66,6 +66,10 @@ export function useForceRefreshChat() {
       const res = await callBackend(
         'forceRefreshChat',
         () => chatService.forceRefreshChat(chatId),
+        // The pass fetches inbox messages one server request at a time, and one
+        // request alone waited ~45s for its timeout on 2026-12-06. A live
+        // component is not a dead one for being slow on the network.
+        { patientWhileReady: true },
       );
       log.info(
         `Force-refresh of chat ${chatId.chatId}: ${res.listed} listed, `

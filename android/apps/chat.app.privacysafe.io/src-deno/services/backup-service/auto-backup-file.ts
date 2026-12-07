@@ -16,7 +16,7 @@
 */
 // The file of one device's automatic backup: built from the database, turned
 // into bytes and back. Pure apart from the database read, so that the specs
-// can take it apart (ci/auto-backup.test.ts).
+// can take it apart (unit-tests/auto-backup.test.ts).
 // 'fflate/browser', not 'fflate': the bundle is built for platform 'node', and
 // there fflate's node entry opens with `import { createRequire } from "module"`.
 // The platform's deno has no node built-ins, so that import failed the whole

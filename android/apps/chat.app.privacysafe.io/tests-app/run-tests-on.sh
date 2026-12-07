@@ -39,6 +39,16 @@ then
 	done
 fi
 
+# TEST_LOGS_OUT=<dir> keeps the platform and app logs of this run there:
+# the data directory, logs included, is removed right below.
+if [ -n "$TEST_LOGS_OUT" ] && [ -d "$data_dir/util/logs" ]
+then
+	mkdir -p "$TEST_LOGS_OUT"
+	cp -R "$data_dir/util/logs/." "$TEST_LOGS_OUT/"
+	echo
+	echo "Logs of this run are kept in $TEST_LOGS_OUT"
+fi
+
 rm -rf "$data_dir"
 
 exit $test_result

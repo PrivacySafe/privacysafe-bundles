@@ -25,7 +25,6 @@ import type {
 import type { ChatSrv } from '../../types/index.ts';
 import { areAddressesEqual, includesAddress } from '../../../shared-libs/address-utils.ts';
 import { areChatIdsEqual, chatIdToString } from '../../../shared-libs/chat-ids.ts';
-import { INBOX_SCAN_FLOOR_MS } from '../../../shared-libs/constants/index.ts';
 import {
   canReceiveRegularMessages,
   checkChatMessageJSON,
@@ -33,6 +32,8 @@ import {
 } from './utils/_msgs-related-methods.ts';
 import { handleIncomingSync } from './utils/handle-incoming-sync.ts';
 import { makeIncomingSystemMsgs } from './incoming-system-msgs.ts';
+import { latestOwnInvitation } from './utils/chat-creation.ts';
+import { refreshListingFloor } from './utils/refresh-floor.ts';
 import type { ChatSrvCtx } from './chat-srv-ctx.ts';
 import { isMsgNotFound, uniqueByMsgId } from '../mail-service/inbox-listing.ts';
 import { makeLogger } from '../../../shared-libs/logger.ts';
@@ -281,6 +282,22 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     }
 
     if (chatMsgBody.chatMessageType === 'regular') {
+      // A reply from the peer this user invited is the acceptance itself, even
+      // when the acceptance message never came (see acceptOTOChatImplicitly).
+      if (!chat.isGroupChat && (chat.status === 'initiated')) {
+        if (await chatCreation.acceptOTOChatImplicitly(chat, msg)) {
+          // Replies that came earlier were skipped while the chat waited. Started
+          // before this message is recorded: the catch-up takes its listing floor
+          // from the chat's latest incoming record, synchronously, and with this
+          // message in place that floor would skip exactly those earlier replies.
+          catchUpChatOpenedForReceiving(chatId, `implicit acceptance by ${msg.msgId}`);
+          const switchedOn = data.findChat(chatId);
+          if (switchedOn && canReceiveRegularMessages(switchedOn, ownAddr)) {
+            await msgSending.handleRegularMsg(msg, switchedOn, chatMsgBody);
+          }
+          return;
+        }
+      }
       return canReceiveRegularMessages(chat, ownAddr)
         ? await msgSending.handleRegularMsg(msg, chat, chatMsgBody)
         : void 0;
@@ -340,11 +357,18 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     // listing can turn up system updates and phantoms of this device too, so
     // newness is gauged by the chat's own row count, which only a message that
     // actually adds a record moves.
-    const fromTS = data.getLatestIncomingMsgTimestampInChat(chatId) ?? INBOX_SCAN_FLOOR_MS;
+    const startedAt = Date.now();
+    const fromTS = refreshListingFloor(
+      data.getLatestIncomingMsgTimestampInChat(chatId),
+      latestOwnInvitation(data.getNotRegularMessagesByChat(chatId))?.timestamp,
+    );
     const messagesBefore = data.countMessagesInChat(chatId);
     const listed = uniqueByMsgId(await w3n.mail!.inbox.listMsgs(fromTS));
 
     let walked = 0;
+    let fetched = 0;
+    let gone = 0;
+    let failed = 0;
     for (const { msgId, msgType } of listed) {
       if (msgType !== 'chat') { continue; }
       if (goneInboxMsgIds.has(msgId)) { continue; }
@@ -359,12 +383,15 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
       const msg = await w3n.mail!.inbox.getMsg(msgId).catch(err => {
         if (isMsgNotFound(err)) {
           goneInboxMsgIds.add(msgId);
+          gone += 1;
         } else {
+          failed += 1;
           log.error(`Force-refresh: fail to get inbox message ${msgId}`, err);
         }
         return undefined;
       });
       if (!msg) { continue; }
+      fetched += 1;
 
       const incoming = msg as ChatIncomingMessage;
       const body = incoming.jsonBody;
@@ -393,6 +420,13 @@ export function makeIncomingMessages(ctx: ChatSrvCtx) {
     }
 
     const applied = Math.max(0, data.countMessagesInChat(chatId) - messagesBefore);
+    // The GUI may have stopped waiting long before this (2026-12-06: one getMsg
+    // alone took ~45s to time out), so the pass accounts for itself here.
+    log.info(
+      `Force-refresh of chat ${chatId.chatId}: ${listed.length} listed from ${fromTS}, `
+        + `${fetched} fetched, ${applied} added, ${gone} gone, ${failed} failed to fetch, `
+        + `in ${Date.now() - startedAt}ms`,
+    );
     return { listed: listed.length, applied };
   }
 

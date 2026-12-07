@@ -21,6 +21,7 @@ import {
   handleInvitationSendingProgress,
   handleSystemSendingProgress,
   handleSyncSendingProgress,
+  stopInvitationResends,
 } from '../mail-sending-service/index.ts';
 import { removeMsgFromDelivery } from '../chat-service/utils/_msgs-related-methods.ts';
 import { noteSignalDeliveryOutcome } from '../../../shared-libs/webrtc-signalling.ts';
@@ -94,7 +95,7 @@ export async function deliveryMonitor({
           }
 
           case 'invitation': {
-            await handleInvitationSendingProgress({ data });
+            await handleInvitationSendingProgress({ data, db });
             break;
           }
 
@@ -161,6 +162,7 @@ export async function deliveryMonitor({
   return {
     stop: () => {
       stopDeliveryWatch();
+      stopInvitationResends();
       for (const timer of scheduledWebrtcCleanups.values()) {
         clearTimeout(timer);
       }

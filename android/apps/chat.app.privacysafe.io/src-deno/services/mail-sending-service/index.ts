@@ -101,5 +101,6 @@ export type { PhantomFlight } from './phantom-flight.ts';
 // Progress handlers
 export { handleRegularSendingProgress } from './progress-handlers/handle-regular-sending-progress.ts';
 export { handleInvitationSendingProgress } from './progress-handlers/handle-invitation-sending-progress.ts';
+export { stopInvitationResends } from './invitation-resend.ts';
 export { handleSystemSendingProgress } from './progress-handlers/handle-system-sending-progress.ts';
 export { handleSyncSendingProgress } from './progress-handlers/handle-sync-sending-progress.ts';

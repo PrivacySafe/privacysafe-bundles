@@ -222,7 +222,7 @@ flowchart LR
 
 `chat-entry.ts` получает от `incoming-messages.ts` две функции аргументом, а не импортом: принятие
 приглашения должно запустить догрузку того, что чат пропустил, пока не мог принимать сообщения.
-Спеки модулей приёма — [ci/invitation-sync.test.ts](../ci/invitation-sync.test.ts).
+Спеки модулей приёма — [unit-tests/invitation-sync.test.ts](../unit-tests/invitation-sync.test.ts).
 
 Группы методов:
 

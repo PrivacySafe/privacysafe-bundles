@@ -141,7 +141,7 @@ flowchart LR
 текст. Уровень платформа пишет и сама, но отдельной строкой заголовка записи (`Log level: info.`),
 которую `grep` по сообщениям не видит; буква в строке решает это без отдельных файлов, и лента
 остаётся в порядке времени. `D` нужна потому, что у платформы нет уровня debug — такие строки уходят
-как `info`. Формат закреплён тестом [ci/logger-format.test.ts](../ci/logger-format.test.ts).
+как `info`. Формат закреплён тестом [unit-tests/logger-format.test.ts](../unit-tests/logger-format.test.ts).
 
 ```sh
 grep ' E \[' <лог>             # только ошибки
@@ -425,16 +425,16 @@ pnpm tests:run-on <путь-к-платформе>
 [ci/download-latest-mac-platform.sh](../ci/download-latest-mac-platform.sh) /
 [ci/download-latest-linux-platform.sh](../ci/download-latest-linux-platform.sh).
 
-### 5.4 Спеки вне платформы: `ci/*.test.ts`
+### 5.4 Спеки вне платформы: `unit-tests/*.test.ts`
 
 Три спеки идут `deno test -A --no-check`, без сборки и без стенда, потому что им нужна не платформа,
 а машина разработчика:
 
 | Спека | Что проверяет |
 |---|---|
-| [ci/db-migration.test.ts](../ci/db-migration.test.ts) | миграция схемы БД со старых профилей |
-| [ci/backup-restore.test.ts](../ci/backup-restore.test.ts) | чистые функции backup и круг над реальными БД ([08 §9](08-backup-and-restore.md)) |
-| [ci/i18n-keys.test.ts](../ci/i18n-keys.test.ts) | словарь против кода, который называет ключи |
+| [unit-tests/db-migration.test.ts](../unit-tests/db-migration.test.ts) | миграция схемы БД со старых профилей |
+| [unit-tests/backup-restore.test.ts](../unit-tests/backup-restore.test.ts) | чистые функции backup и круг над реальными БД ([08 §9](08-backup-and-restore.md)) |
+| [unit-tests/i18n-keys.test.ts](../unit-tests/i18n-keys.test.ts) | словарь против кода, который называет ключи |
 
 `i18n-keys` стоит **здесь, а не в `tests-app`**: она читает исходники проекта, а спека внутри
 платформы до них не достаёт.
@@ -464,14 +464,14 @@ pnpm tests:run-on <путь-к-платформе>
 
 ## 6. Замер записи БД
 
-[ci/bench-db-writes.ts](../ci/bench-db-writes.ts) — единственный замер производительности в
+[unit-tests/bench/bench-db-writes.ts](../unit-tests/bench/bench-db-writes.ts) — единственный замер производительности в
 репозитории. Он поднимает **настоящий** `msgsDb()` из [src-deno/dataset](../src-deno/dataset) поверх
 мока файловой системы 3N, поэтому платформа не нужна: wasm sql.js вшит в
 `shared-libs/sqlite-on-3nstorage` base64-строкой.
 
 ```bash
 pnpm bench:db                                        # 20 000 сообщений, пакет из 100
-deno run -A ci/bench-db-writes.ts --seed=3000 --batch=50 --disk
+deno run -A unit-tests/bench/bench-db-writes.ts --seed=3000 --batch=50 --disk
 ```
 
 | Флаг | Смысл |

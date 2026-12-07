@@ -479,7 +479,7 @@ inbox-а платформы уходит в shard-файлы, чьи имена 
 
 **Автоматическая.** vitest в проекте нет; используются два имеющихся механизма.
 
-- `ci/backup-restore.test.ts` — `pnpm test:backup-restore` (`deno test -A --no-check`). Чистые
+- `unit-tests/backup-restore.test.ts` — `pnpm test:backup-restore` (`deno test -A --no-check`). Чистые
   функции таблицами (`backupFileName`, `isSafeArchivePath`, `attachmentBlobName` на составном PK,
   `checkBackupFormatCompatibility`, `parseMsgEntityId`, `splitArchiveEntries`, `planAttachment`,
   `surplusOfArchive`, `chunkRestoreSnapshot`, `planJournalRelease` против аспекта `'snapshot'`, пол
@@ -681,7 +681,7 @@ interface AutoBackupFile {            // types/auto-backup.types.ts
 
 ### 11.7 Проверка
 
-`ci/auto-backup.test.ts` — `pnpm test:auto-backup`: формат туда-обратно (gzip и голый JSON, битый
+`unit-tests/auto-backup.test.ts` — `pnpm test:auto-backup`: формат туда-обратно (gzip и голый JSON, битый
 файл, чужая версия, id вложений срезаны, просроченные не попадают); планировщик на управляемых часах
 (сразу, потом не раньше 12 ч, «ничего не изменилось», входящее — изменение, ошибка и повтор через час,
 выключено); живой случай — переустановленный телефон возвращает `mikalai` из своего старого снимка и
@@ -695,7 +695,7 @@ interface AutoBackupFile {            // types/auto-backup.types.ts
 уборка (на временно коротком сроке) удаляет файл прежней установки после записи своего.
 **Не проверено:** конфликт папки при одновременном первом снимке двух устройств; Android.
 
-**Размер и время** — `deno test -A --no-check ci/auto-backup-size.bench.ts` (не тест, в `ci/*.test.ts`
+**Размер и время** — `deno test -A --no-check unit-tests/bench/auto-backup-size.bench.ts` (не тест, в `unit-tests/*.test.ts`
 не входит; `AB_SIZES=…` задаёт объёмы). Настоящие базы, 50 чатов, сообщения 3–60 слов, каждое
 двадцатое с вложением; замер на машине разработчика:
 

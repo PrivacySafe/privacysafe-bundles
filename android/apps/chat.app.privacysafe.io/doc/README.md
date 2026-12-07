@@ -130,6 +130,8 @@ src-video/
   desktop/ mobile/             точки входа, страницы va-setup и call
 shared-libs/  types/  @types/  общий код и типы
 tests-app/                     тестовое приложение (Jasmine поверх платформы)
+unit-tests/                    спеки вне платформы (deno test), bench/ — замеры, testing/ — моки
+stress-test/                   нагрузочный тест ASMail на 20 тестовых пользователях (см. его README)
 ci/                            сборка Deno-бандла, вспомогательные скрипты
 ```
 

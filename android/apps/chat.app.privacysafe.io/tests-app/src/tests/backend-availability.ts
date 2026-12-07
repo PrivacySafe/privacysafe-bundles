@@ -123,6 +123,37 @@ describe(`Backend availability`, () => {
     // busy component - so this outlasts Jasmine's default.
   }, 30000);
 
+  itCond(`a patient call keeps waiting while the component answers 'ready'`, async () => {
+    // A network-bound call (a chat refresh fetching inbox messages one server
+    // request at a time) may outlast several windows on a live component. On
+    // 2026-12-06 one request alone took ~45s to time out, and the window was
+    // shown "service is not responding" over a component that was answering.
+    const srv = await testHooks();
+    const startedAt = Date.now();
+    await callBackend(
+      'hangForTest', () => srv.hangForTest!(4000), { windowMillis: 1000, patientWhileReady: true },
+    );
+    expect(Date.now() - startedAt)
+      .withContext(`the call was awaited to its end through several windows`)
+      .toBeGreaterThanOrEqual(3900);
+  }, 60000);
+
+  itCond(`a stuck call on a live component does not claim a missed ping`, async () => {
+    const srv = await testHooks();
+    let caught: unknown;
+    try {
+      await callBackend('hangForTest', () => srv.hangForTest!(8000), { windowMillis: 1000 });
+    } catch (err) {
+      caught = err;
+    }
+    expect(isBackendUnreachable(caught))
+      .withContext(`without patience a call that outlives 'ready' is still given up on`)
+      .toBeTrue();
+    expect((caught as Error)?.message ?? '')
+      .withContext(`the component answered its ping, and the message must say what happened`)
+      .not.toContain('did not answer a ping');
+  }, 60000);
+
   itCond(`a call is given up on when the component stops answering pings`, async () => {
     const srv = await testHooks();
     await srv.stopPingForTest!(true);

@@ -195,6 +195,8 @@ export async function sendChatInvitation(
     chatMessageType: 'invitation',
     chatMessageId,
     isDeletable: false,
+    invitationKind: inviteData.type,
+    invitationBody: jsonBody,
   };
 
   await addMessageToDeliveryList(outMsg, recipients, deliveryMetadata);

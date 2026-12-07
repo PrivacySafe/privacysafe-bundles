@@ -329,7 +329,7 @@ describe(`Backup and restore`, () => {
       // `merge` destroys nothing and resurrects nothing a tombstone forbids.
       // These records are OLDER than the clearing marker, and the marker blocks
       // exactly those. What merge DOES bring into a chat cleared long ago are
-      // records newer than the marker - pinned in ci/backup-restore.test.ts,
+      // records newer than the marker - pinned in unit-tests/backup-restore.test.ts,
       // where a token can be placed by hand.
       expect(await chatService.getMessage({ chatId, chatMessageId: kept.chatMessageId }))
         .withContext(`merge leaves a clearing that postdates the archive in place`)
