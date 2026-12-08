@@ -60,6 +60,7 @@ export function makeProcessesPlace() {
     if (arr.length > 1) {
       arr.splice(foundInd, 1);
     } else {
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete processes.value[appId];
     }
     emitEvent(evToEmit);
