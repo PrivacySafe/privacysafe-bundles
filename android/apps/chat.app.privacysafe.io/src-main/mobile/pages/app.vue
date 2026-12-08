@@ -19,7 +19,7 @@
   import { Ui3nDialogProvider, Ui3nButton, Ui3nProgressLinear, Ui3nProgressCircular } from '@v1nt1248/3nclient-lib';
   import { useAppView } from '@main/common/composables/useAppView';
   import { useAppStore } from '@main/common/store/app.store';
-  import OrientationNotice from '@main/common/components/app-shell/orientation-notice.vue';
+  // import OrientationNotice from '@main/common/components/app-shell/orientation-notice.vue';
   import AppMenu from '@main/mobile/components/app-shell/app-menu.vue';
   import BackendUnreachable from '@main/common/components/app-shell/backend-unreachable.vue';
 
@@ -138,7 +138,7 @@
 
     <ui3n-dialog-provider />
 
-    <orientation-notice />
+    <!--    <orientation-notice />-->
 
     <div
       v-if="commonLoading"
