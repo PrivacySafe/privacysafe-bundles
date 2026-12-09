@@ -153,18 +153,20 @@ export function useAppPage() {
 
   function triggerOnStart(): void {
     // trigger, but don't wait here
-    fetchCachedInfo().then(async () => {
-      if (await isFirstTimeOpened()) {
-        // setup autologin on this first run, while intial apps installation process
-        await updateAppsAndLaunchersInfo();
-        await installBundledAppsIntoNewSystem();
-      } else {
-        await updateAppsAndLaunchersInfo();
-      }
-      if (connectivityStatus.value === 'online') {
-        await checkAndInstallAllUpdates();
-      }
-    }).catch(err => log.error('Start-up check of apps and updates failed', err));
+    fetchCachedInfo()
+      .then(async () => {
+        if (await isFirstTimeOpened()) {
+          // setup autologin on this first run, while intial apps installation process
+          await updateAppsAndLaunchersInfo();
+          await installBundledAppsIntoNewSystem();
+        } else {
+          await updateAppsAndLaunchersInfo();
+        }
+        if (connectivityStatus.value === 'online') {
+          await checkAndInstallAllUpdates();
+        }
+      })
+      .catch(err => log.error('Start-up check of apps and updates failed', err));
   }
 
   async function addAppFromFile() {
@@ -172,9 +174,14 @@ export function useAppPage() {
     if (!openFileDialog) {
       return;
     }
-    const filesWithApps = await openFileDialog(t('dialog.add-app-file.title'), t('dialog.add-app-file.btn'), true, {
-      filters: [{ name: '', extensions: ['3nw', '3nweb', 'zip'] }],
-    });
+    const filesWithApps = await openFileDialog(
+      t('dialog.add-app-file.title'),
+      t('dialog.add-app-file.btn'),
+      true,
+      {
+        filters: [{ name: '', extensions: ['3nw', '3nweb', 'zip'] }],
+      },
+    );
     if (!filesWithApps) {
       return;
     }
