@@ -139,13 +139,23 @@ export function getSimulcastLayerFor(
 ): number {
   // Bandwidth-based override (from quality monitoring)
   if (bandwidthHint !== undefined) {
-    if (bandwidthHint < 200_000) return 2; // low
-    if (bandwidthHint < 800_000) return 1; // medium
+    if (bandwidthHint < 200_000) {
+      return 2;
+    } // low
+    if (bandwidthHint < 800_000) {
+      return 1;
+    } // medium
     return 0; // high
   }
+
+
   // Participant-count-based default
-  if (participantCount <= 2) return 0; // high
-  if (participantCount <= 4) return 1; // medium
+  if (participantCount <= 2) {
+    return 0;
+  } // high
+  if (participantCount <= 4) {
+    return 1;
+  }// medium
   return 2; // low
 }
 
@@ -169,6 +179,7 @@ export function buildMediaConstraints(participantCount: number): MediaStreamCons
 }
 
 // The STUN/TURN configuration used to live here, in a constant with the TURN
-// credentials in it - and this file goes into the window bundles. It is now data
-// read by the background instance and handed to a window in `ChatInfoForCall`
-// when a call starts: src-deno/services/video-chat-service/ice-config.ts.
+// credentials in it - and this file goes into the window bundles. It now lives
+// in ./ice-servers.ts, which ./index.ts deliberately does not re-export: only
+// the background instance imports it and hands a copy to a window in
+// `ChatInfoForCall` when a call starts (src-deno/.../ice-config.ts).

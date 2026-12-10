@@ -55,7 +55,6 @@
         await import('./tests/invitations.js');
         await import('./tests/video-chat.js');
         await import('./tests/call-state-recovery.js');
-        await import('./tests/ice-config.js');
         await import('./tests/codec-preferences.js');
         await import('./tests/media-recording.js');
         // Only its `report-latency` case runs from here (five ~300B messages):

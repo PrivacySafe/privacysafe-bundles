@@ -210,13 +210,11 @@ app/
   video-chat.html, video-chat-mobile.html
   assets/…                     собранные JS/CSS
   background-instance.mjs      Deno-бандл
-  ice-servers.json             конфигурация STUN/TURN (из public/, копируется vite)
 manifest.json                  описание компонентов и capabilities
 ```
 
-`ice-servers.json` — данные, а не код: из него платформа инициализирует ресурс, который читает
-фоновый инстанс, поэтому смена кред TURN не требует пересборки
-([05-video-calls.md §2.1](05-video-calls.md#21-конфигурация-stunturn)).
+Конфигурация STUN/TURN с кредами TURN есть только в `background-instance.mjs`: в бандлах окон её
+быть не должно ([05-video-calls.md §2.1](05-video-calls.md#21-конфигурация-stunturn)).
 
 Каталог `app/assets` также содержит статические ресурсы приложения (логотип и т. п.,
 [app/assets](../app/assets)). Публикация/упаковка выполняется скриптами CI
@@ -232,7 +230,7 @@ Jasmine-спеки в реальном окружении с реальными 
 
 | Путь | Назначение |
 |---|---|
-| [tests-app/src/tests](../tests-app/src/tests) | спеки: `app-device-id`, `app-view`, `chat-management`, `chat-names`, `contacts-store`, `group-members`, `invitations`, `messaging`, `msg-modifications`, `sync-conflicts`, `video-chat`, `ice-config`, `utils` |
+| [tests-app/src/tests](../tests-app/src/tests) | спеки: `app-device-id`, `app-view`, `chat-management`, `chat-names`, `contacts-store`, `group-members`, `invitations`, `messaging`, `msg-modifications`, `sync-conflicts`, `video-chat`, `utils` |
 | [tests-app/src/libs-for-tests](../tests-app/src/libs-for-tests) | утилиты: `itCond` (условный `it`), пропуск спеки при недоступном сервере (§5.2.2), сравнение JSON/байт, обмен между процессами, `webrtc-mocks` |
 | [tests-app/manifest-patch.json](../tests-app/manifest-patch.json) | патч манифеста для тестов |
 | [tests-app/compile-and-build.sh](../tests-app/compile-and-build.sh) | сборка тестового приложения (патч манифеста + Vite-сборка спеков) |
@@ -384,13 +382,6 @@ Suite 16.
   2026-08-13 вечером: `via={}`, `stillInFlight=5`, при том что и обычная спека мессенджинга ушла в
   pending с «после 20000 мс оба сообщения всё ещё `sending`».
 
-`ice-config` тоже не требует сети: он читает поставляемый `ice-servers.json` через `fetch` и
-проверяет разбор JSON в `RTCConfiguration`. Ресурс ФС он не трогает — тот выставлен только для
-`/background-instance.mjs`, а спеки идут из основного окна. Поэтому же
-[compile-and-build.sh](../tests-app/compile-and-build.sh) копирует `../public/ice-servers.json` в
-сборку тестового приложения: манифест в тестах — патченный основной, и файл, из которого
-инициализируется ресурс, должен быть на месте.
-
 ### 5.3 Запуск
 
 ```bash
@@ -435,6 +426,7 @@ pnpm tests:run-on <путь-к-платформе>
 | [unit-tests/db-migration.test.ts](../unit-tests/db-migration.test.ts) | миграция схемы БД со старых профилей |
 | [unit-tests/backup-restore.test.ts](../unit-tests/backup-restore.test.ts) | чистые функции backup и круг над реальными БД ([08 §9](08-backup-and-restore.md)) |
 | [unit-tests/i18n-keys.test.ts](../unit-tests/i18n-keys.test.ts) | словарь против кода, который называет ключи |
+| [unit-tests/ice-config.test.ts](../unit-tests/ice-config.test.ts) | форма константы STUN/TURN (есть TURN с кредами, политика не `relay`) и строка лога без кред |
 
 `i18n-keys` стоит **здесь, а не в `tests-app`**: она читает исходники проекта, а спека внутри
 платформы до них не достаёт.

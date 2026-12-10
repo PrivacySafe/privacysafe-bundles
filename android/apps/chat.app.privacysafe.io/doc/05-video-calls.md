@@ -84,26 +84,38 @@ flowchart LR
 подставить встроенную ([streams.store.ts](../src-video/common/store/streams.store.ts)).
 Так креды TURN не попадают в бандл окна звонка.
 
-Сама конфигурация — данные, а не код:
+Сама конфигурация — константа фонового инстанса:
 
 | Где | Что |
 |---|---|
-| [public/ice-servers.json](../public/ice-servers.json) | поставляемые значения; попадают в папку приложения как есть |
-| `exposedFSResources.ice-servers` ([manifest.json](../manifest.json)) | ресурс `/constants/ice-servers.json` в local-хранилище приложения; платформа инициализирует его из поставляемого файла (`initValueSrc`), читать разрешено только `/background-instance.mjs` |
-| [ice-config.ts](../src-deno/services/video-chat-service/ice-config.ts) | чтение ресурса на каждый старт звонка (правка файла действует без перезапуска фонового инстанса) и резерв — тот же JSON, вкомпилированный в Deno-бандл |
-| [utils/ice-servers-json.ts](../src-deno/services/video-chat-service/utils/ice-servers-json.ts) | разбор JSON в `RTCConfiguration`; переносятся только поля ICE, чтобы файл не стал способом настроить `RTCPeerConnection` целиком |
+| [shared-libs/constants/ice-servers.ts](../shared-libs/constants/ice-servers.ts) | `ICE_SERVERS_CONFIG`: STUN, TURN и TURN-TLS с кредами. **Не** реэкспортируется из `shared-libs/constants/index.ts` — тот попадает в бандлы окон |
+| [ice-config.ts](../src-deno/services/video-chat-service/ice-config.ts) | `iceConfigForNewCall()`: копия константы на каждый старт звонка и строка лога |
+| [utils/ice-config-summary.ts](../src-deno/services/video-chat-service/utils/ice-config-summary.ts) | строка лога: все url и политика, без кред |
 
-Ротация кред — замена JSON: ни правки кода, ни пересборки окон. Резерв в Deno-бандле существует,
-чтобы сбой чтения ресурса деградировал до прежнего поведения, а не отключал релей; он вкомпилирован
-из того же файла, поэтому разойтись с поставляемым не может. Разбор проверяется спекой
-[ice-config.ts](../tests-app/src/tests/ice-config.ts).
+Смена серверов или кред — правка константы и новая версия приложения. Это временно: конфигурация
+переедет на сервер 3NWeb и будет получаться через API платформы — тогда поменяется только
+`iceConfigForNewCall()` (она уже возвращает `Promise`). Форма константы проверяется спекой
+[unit-tests/ice-config.test.ts](../unit-tests/ice-config.test.ts).
+
+**Почему не файл в хранилище приложения.** До 0.12.58 конфигурация была файлом
+`public/ice-servers.json`, выставленным фону как ресурс ФС (`exposedFSResources.ice-servers`,
+`initValueSrc`). Платформа копирует такой файл в local-хранилище, **только если копии ещё нет**
+(`getFSResource` в `core-platform-electron/ts-code/platform/apps/app.ts`; так и задокументировано в
+`manifest.d.ts`), а приложению копия доступна лишь на чтение. Итог — правки поставляемого файла не
+доходили до уже установленных устройств. 2026-12-09 групповой звонок не состоялся именно так: у всех
+трёх участников в логе `ICE config for call: 2 server(s) … (stored)` — августовская копия с
+единственным TURN `turns:…:443`, у которого в тот день сервер отдавал истёкший сертификат, хотя
+поставляемый файл уже содержал рабочий `turn:…:3000`. Участник за NAT, через который прямой путь
+невозможен (`requests 200+ / responses 0` в обе стороны), без relay не соединился ни с кем. Старая
+копия `/constants/ice-servers.json` у пользователей так и остаётся в хранилище, но больше не читается.
 
 Поставляется `iceTransportPolicy: "all"`. `"relay"` допустим только с TURN, про который известно,
 что он работает: relay-only разрешает одни TURN-кандидаты, и с мёртвым TURN звонок получает **ноль**
 кандидатов — ICE вечно `new`, треки muted, DataChannel не открывается. Так было при просроченном
 TLS-сертификате TURN (`SSL handshake failed … net_error -201`); с `"all"` тот же сломанный TURN
-нефатален, потому что соединяют host-кандидаты. Эффективная политика пишется в лог на каждый звонок
-(`ICE config for call: … policy=…`, логгер `IceConfig`).
+нефатален, потому что соединяют host-кандидаты. Конфигурация пишется в лог на каждый звонок —
+все url и политика (`ICE config for call: stun:…, turn:…, turns:…; policy=all`, логгер `IceConfig`),
+так что по логам сорвавшегося звонка сразу видно, с какими серверами он шёл.
 
 ### 2.2 Модули сервиса звонков в Deno
 

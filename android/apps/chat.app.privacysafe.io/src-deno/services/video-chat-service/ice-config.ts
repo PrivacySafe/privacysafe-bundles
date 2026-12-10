@@ -18,79 +18,29 @@
 /**
  * STUN/TURN configuration of calls.
  *
- * It is data, not code: the shipped values live in `public/ice-servers.json`,
- * which the platform copies into this app's storage on first use (manifest,
- * `exposedFSResources.ice-servers`) and this module reads back from there.
- * Rotating credentials therefore means replacing a JSON file - no code change,
- * and nothing to rebuild in the windows, which never see this file at all: the
- * window of a call is given `rtcConfig` in `ChatInfoForCall` when the call
- * starts (see doc/05-video-calls.md §2.1).
+ * The values are a constant of the background instance -
+ * shared-libs/constants/ice-servers.ts, which explains why they stopped being
+ * a file in the app's storage. A window never imports them: it is given
+ * `rtcConfig` in `ChatInfoForCall` when its call starts
+ * (see doc/05-video-calls.md §2.1).
  *
- * The same JSON is imported here as the last-resort fallback. That keeps the
- * repository single-sourced - the fallback cannot drift away from the shipped
- * file - and means a storage or platform hiccup degrades to today's behaviour
- * instead of dropping relayed calls, which is what a config-less run would do.
+ * Returns a promise although nothing here waits yet: the configuration is to come
+ * from the 3NWeb server through a platform API, and then only this function
+ * changes, not its callers.
  */
 
-import bundledIceServers from '../../../public/ice-servers.json' with { type: 'json' };
+import { ICE_SERVERS_CONFIG } from '../../../shared-libs/constants/ice-servers.ts';
 import { makeLogger } from '../../../shared-libs/logger.ts';
-import { iceConfigFrom } from './utils/ice-servers-json.ts';
+import { iceConfigSummary } from './utils/ice-config-summary.ts';
 
 const log = makeLogger('IceConfig');
 
 /**
- * Resource name, as declared in `exposedFSResources` of the app manifest. The
- * file itself sits at `/constants/ice-servers.json` of this app's local
- * storage; the platform initializes it from the copy shipped in the app.
+ * ICE configuration for a call that is about to start. A copy each time, so
+ * that nothing down the line can change what the next call gets.
  */
-const ICE_SERVERS_RESOURCE = 'ice-servers';
-
-// Built via the same reader as the stored resource, so the shipped file's
-// shape (with or without iceTransportPolicy) is honoured identically on both
-// paths. No policy in the file means the WebRTC default 'all': host/srflx
-// candidates allowed, TURN as a fallback — direct LAN connections work even
-// when the TURN server is down.
-const BUNDLED_ICE_CONFIG: RTCConfiguration = iceConfigFrom(bundledIceServers)
-  ?? { iceServers: bundledIceServers.iceServers };
-
-/**
- * What this call will actually dial with, whichever path produced it.
- *
- * The stored resource is initialized from the shipped copy ONCE, so an app
- * update does not refresh it — an old relay-only config can outlive the fix
- * that removed it, and only this line makes that visible next to the call's own
- * logs. Which means the fallback needs it just as much: a device whose resource
- * is missing used to leave no record of what it dialled with at all.
- */
-function logIceConfig(source: 'stored' | 'shipped', config: RTCConfiguration): void {
-  log.info(
-    `ICE config for call: ${config.iceServers?.length ?? 0} server(s), `
-      + `policy=${config.iceTransportPolicy ?? 'all (default)'} (${source})`,
-  );
-}
-
-/**
- * ICE configuration for a call that is about to start.
- *
- * Read on every call rather than cached, so that an edited file takes effect
- * without restarting the background instance: calls are started by a human, and
- * one read of a small local file per call is nothing next to the call itself.
- */
-export async function iceConfigForNewCall(): Promise<RTCConfiguration> {
-  try {
-    const file = (await w3n.shell!.getFSResource!(
-      undefined, // this app's own resource
-      ICE_SERVERS_RESOURCE,
-    )) as web3n.files.ReadonlyFile;
-    const config = iceConfigFrom(await file.readJSON());
-    if (config) {
-      logIceConfig('stored', config);
-      return config;
-    }
-    log.error(`ICE configuration resource '${ICE_SERVERS_RESOURCE}' has no usable iceServers; using the shipped one`);
-  } catch (err) {
-    log.error(`Failed to read ICE configuration resource '${ICE_SERVERS_RESOURCE}'; using the shipped one`, err);
-  }
-  logIceConfig('shipped', BUNDLED_ICE_CONFIG);
-  return BUNDLED_ICE_CONFIG;
+export function iceConfigForNewCall(): Promise<RTCConfiguration> {
+  const config = structuredClone(ICE_SERVERS_CONFIG) as RTCConfiguration;
+  log.info(`ICE config for call: ${iceConfigSummary(config)}`);
+  return Promise.resolve(config);
 }

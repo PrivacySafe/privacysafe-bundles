@@ -50,8 +50,12 @@ export function useAppsUpdates() {
 
   const platformProc = computed(() => processes.value[PLATFORM_ID]) as ComputedRef<ProcessInfo[] | undefined>;
   const needToRestartPlatformAfterUpdate = computed(() => !!restart.value?.platform);
-  const canBePlatformUpdated = computed(() => w3n.system.platform?.downloader &&
-    !platformProc.value && !!platform.value.availableUpdates && !needToRestartPlatformAfterUpdate.value
+  const canBePlatformUpdated = computed(
+    () =>
+      w3n.system.platform?.downloader &&
+      !platformProc.value &&
+      !!platform.value.availableUpdates &&
+      !needToRestartPlatformAfterUpdate.value,
   );
   const downloadPlatformProc = computed(() =>
     platformProc.value?.find(({ procType }) => procType === 'downloading'),
@@ -63,7 +67,9 @@ export function useAppsUpdates() {
   const showPlatformItem = computed(
     () =>
       !!w3n.system.platform?.downloader &&
-      (!!platform.value.availableUpdates || !!downloadPlatformProc.value || needToRestartPlatformAfterUpdate.value),
+      (!!platform.value.availableUpdates ||
+        !!downloadPlatformProc.value ||
+        needToRestartPlatformAfterUpdate.value),
   );
 
   const canBeAppsUpdated = computed(() =>
@@ -99,7 +105,9 @@ export function useAppsUpdates() {
       const { version, isBundledVersion } = versionInUpdate;
       if (isBundledVersion) {
         await installBundledApp(app.appId, version);
-      } else await downloadAndInstallApp(app, version);
+      } else {
+        await downloadAndInstallApp(app, version);
+      }
     } finally {
       await updateAppsAndLaunchersInfo();
     }

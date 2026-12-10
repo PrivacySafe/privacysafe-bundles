@@ -1,7 +1,7 @@
 {
   "name": "Chat",
   "appDomain": "chat.app.privacysafe.io",
-  "version": "0.12.57",
+  "version": "0.12.58",
   "icon": "logo.png",
   "description": "Send secure text messages, share files or start a video meeting.",
 
@@ -285,7 +285,6 @@
           },
           "userNotifications": true,
           "fsResource": {
-            "thisApp": "ice-servers",
             "otherApps": {
               "launcher.app.privacysafe.io": "ui-settings"
             }
@@ -295,18 +294,6 @@
           "appFS": "default"
         }
       }
-    }
-  },
-
-  "exposedFSResources": {
-    "ice-servers": {
-      "allow": {
-        "thisAppComponents": ["/background-instance.mjs"]
-      },
-      "appStorage": "local",
-      "path": "/constants/ice-servers.json",
-      "itemType": "file",
-      "initValueSrc": "/ice-servers.json"
     }
   },
 

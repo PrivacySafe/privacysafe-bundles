@@ -22,10 +22,9 @@
 ([manifest.json:284-291](../manifest.json#L284-L291)), поэтому приём сообщений и уведомления
 работают без открытого окна.
 
-Кроме компонентов приложение объявляет один **выставленный ресурс ФС** —
-`exposedFSResources.ice-servers` ([manifest.json:255-265](../manifest.json#L255-L265)): файл
-`/constants/ice-servers.json` в local-хранилище приложения, который платформа инициализирует из
-поставляемого [public/ice-servers.json](../public/ice-servers.json). Это конфигурация STUN/TURN
+Выставленных ресурсов ФС (`exposedFSResources`) приложение не объявляет. Конфигурация STUN/TURN
+до 0.12.58 была таким ресурсом и перестала им быть, потому что платформа инициализирует ресурс
+один раз и обновления приложения до него не доходят
 ([05-video-calls.md §2.1](05-video-calls.md#21-конфигурация-stunturn)).
 
 ### 1.1 Ключевые capabilities
@@ -41,7 +40,7 @@
 | `webrtc` | — | — | `all` |
 | `shell.userNotifications` | ✔ ([240](../manifest.json#L240)) | ✔ ([24](../manifest.json#L24)) | — |
 | `shell.startAppCmds.thisApp` | `incoming-call`, `open-chat-with` ([237-239](../manifest.json#L237-L239)) | — | — |
-| `shell.fsResource` | `thisApp: ice-servers` + `ui-settings` лончера ([241-246](../manifest.json#L241-L246)) | `ui-settings` лончера ([25-29](../manifest.json#L25-L29)) | `ui-settings` лончера ([151-156](../manifest.json#L151-L156)) |
+| `shell.fsResource` | `ui-settings` лончера ([241-246](../manifest.json#L241-L246)) | `ui-settings` лончера ([25-29](../manifest.json#L25-L29)) | `ui-settings` лончера ([151-156](../manifest.json#L151-L156)) |
 | `appRPC` (кого может вызывать) | `VideoChatComponent` ([228](../manifest.json#L228)) | `AppChatsInternal`, `VideoGUIOpener` ([45](../manifest.json#L45)) | — |
 | `otherAppsRPC` | `contacts.app.privacysafe.io / AppContacts` ([253-258](../manifest.json#L253-L258)) | `contacts.app.privacysafe.io / AppContacts` ([51-56](../manifest.json#L51-L56)) | — |
 
@@ -74,9 +73,10 @@
   `w3n.mediaDevices` отсутствует вовсе. Наличие устройств проверяется в
   [media-recording-support.ts](../src-main/common/utils/media-recording-support.ts) — через
   `MediaRecorder`, `navigator.permissions.query` и `enumerateDevices()`.
-- **Конфигурацию STUN/TURN читает только фон.** Ресурс `ice-servers` выставлен для
-  `/background-instance.mjs` и никому больше, а окно звонка получает готовую `RTCConfiguration` в
-  `ChatInfoForCall` (§3.3). Поэтому креды TURN не лежат ни в одном GUI-бандле
+- **Конфигурацию STUN/TURN знает только фон.** Константу
+  [ice-servers.ts](../shared-libs/constants/ice-servers.ts) импортирует лишь Deno-бандл (она не
+  реэкспортируется из `shared-libs/constants/index.ts`), а окно звонка получает готовую
+  `RTCConfiguration` в `ChatInfoForCall` (§3.3). Поэтому креды TURN не лежат ни в одном GUI-бандле
   ([05-video-calls.md §2.1](05-video-calls.md#21-конфигурация-stunturn)).
 - **Уведомления ОС** умеют показывать и фон, и основной GUI, но в коде это делает фон: новое
   сообщение ([msg-sending.ts:280-299](../src-deno/services/chat-service/utils/msg-sending.ts#L280-L299)),
