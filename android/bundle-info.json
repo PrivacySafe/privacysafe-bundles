@@ -2,7 +2,7 @@
   "type": "android",
   "platform": "0.26.7",
   "apps": {
-    "launcher.app.privacysafe.io": "0.11.50",
+    "launcher.app.privacysafe.io": "0.11.49",
     "startup.app.privacysafe.io": "0.10.13"
   },
   "app-packs": {
@@ -13,8 +13,8 @@
     "treasure.app.privacysafe.io": "0.2.16"
   },
   "date": "26.12",
-  "buildNum": 10,
-  "bundleId": "26.12-0.26.7.10",
-  "versionCode": 12612010,
-  "versionName": "26.12-0.26.7.10"
+  "buildNum": 11,
+  "bundleId": "26.12-0.26.7.11",
+  "versionCode": 12612011,
+  "versionName": "26.12-0.26.7.11"
 }
