@@ -179,7 +179,10 @@ export function pickSlot<S extends SlotState<unknown>>(
 export interface SlotViewerState {
   /** Owner the host named in a stream mapping for this m-line, if any. */
   mappedOwner: string | null;
-  /** Whether real RTP has been seen on this slot (an 'unmute' fired). */
+  /**
+   * Whether real media has been seen on this slot: an 'unmute' that
+   * slotMediaIsReal then confirmed. An 'unmute' alone is not enough (see there).
+   */
   hasMedia: boolean;
   /** Who the slot was reserved for at negotiation - a hint, not a fact. */
   forAddr?: string;
@@ -198,6 +201,39 @@ export interface SlotViewerState {
  */
 export function relaySlotOwnerToShow(slot: SlotViewerState): string | undefined {
   return slot.mappedOwner ?? (slot.hasMedia ? slot.forAddr : undefined);
+}
+
+/**
+ * What a slot's receiver has got so far, from its inbound-rtp report.
+ * `-1` stands for "no report" (getStats failed, or no inbound-rtp yet).
+ */
+export interface SlotInboundStats {
+  packetsReceived: number;
+  /** Video only; `undefined` for audio. */
+  framesDecoded?: number;
+}
+
+/**
+ * Whether what arrived on a slot is a participant's media, and not just bytes.
+ *
+ * For audio, packets are enough: nothing but a sender puts RTP on an audio
+ * m-line. For video they are NOT. Bandwidth probing sends padding on a video
+ * m-line whose sender has no track at all, and that padding is enough for the
+ * receiver's track to fire 'unmute'. Group call of 2026-12-10: right after ICE
+ * connected, both clients got exactly 2 packets on the empty video slot of a
+ * participant whose only device was switched off, `recv=+2` and then `+0` for
+ * good, and both raised a tile for them that never filled. Padding never
+ * decodes into a frame, a camera does within its first keyframe - so a decoded
+ * frame is the line between the two.
+ */
+export function slotMediaIsReal(kind: string, stats: SlotInboundStats): boolean {
+  if (stats.packetsReceived <= 0) {
+    return false;
+  }
+  if (kind === 'video') {
+    return (stats.framesDecoded ?? 0) > 0;
+  }
+  return true;
 }
 
 /**

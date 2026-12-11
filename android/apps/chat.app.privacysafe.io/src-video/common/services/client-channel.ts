@@ -69,6 +69,7 @@ import {
   buildSlotReservation,
   clearedRelaySlotOnDeparture,
   relaySlotOwnerToShow,
+  slotMediaIsReal,
   type SlotSpec,
 } from './relay-slots';
 import { makeLogger } from '@shared/logger';
@@ -104,6 +105,15 @@ const SLOT_REPORT_INTERVAL_MS = 5000;
 const SLOT_SILENCE_REPORT_MS = 10_000;
 
 /**
+ * When a slot that just got its first RTP is checked again for a decoded frame.
+ *
+ * The first check runs at 'unmute', usually before the first keyframe has
+ * decoded; one more a second later catches a camera in the common case, and the
+ * slot report (SLOT_REPORT_INTERVAL_MS) catches whatever is slower than that.
+ */
+const SLOT_MEDIA_RECHECK_MS = 1000;
+
+/**
  * A relay slot as the client tracks it: an m-line offered `recvonly` for the
  * host to fill later with whichever participant it needs to relay.
  *
@@ -119,8 +129,24 @@ interface ClientRelaySlot {
   transceiver: RTCRtpTransceiver;
   /** Owner as the host stated it. Authoritative; `forAddr` is only a guess. */
   mappedOwner: string | null;
-  /** Whether RTP was ever seen on this slot (an 'unmute', or arriving unmuted). */
+  /**
+   * Whether real media was ever seen on this slot: an 'unmute' (or arriving
+   * unmuted) that confirmSlotMedia then backed with stats. See slotMediaIsReal.
+   */
   hasMedia: boolean;
+  /**
+   * Receiver counters (cumulative, as getStats gives them) that `hasMedia` is
+   * judged against: zero for a new slot, and what had arrived by the time its
+   * last occupant left. `null` while that reading is still being taken - until
+   * then nothing counts as media, or the departed occupant's own frames would
+   * put their tile straight back.
+   */
+  mediaBaseline: { packets: number; frames: number } | null;
+  /**
+   * Bumped with every new baseline. A getStats() started before an occupant
+   * left may resolve after it, and its counters must not become the baseline.
+   */
+  mediaEpoch: number;
   /** Address this slot's track is currently shown under, if any. */
   emittedFor: string | null;
   /** The host did not claim this m-line (an older build): unusable. */
@@ -674,6 +700,8 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
           transceiver,
           mappedOwner: null,
           hasMedia: false,
+          mediaBaseline: { packets: 0, frames: 0 },
+          mediaEpoch: 0,
           emittedFor: null,
           dead: false,
           watched: false,
@@ -751,9 +779,13 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
   /**
    * Watches a slot's receiver track for the first RTP.
    *
-   * 'unmute' is the only local evidence that a slot actually carries someone:
+   * 'unmute' is the first local hint that a slot actually carries someone:
    * the mapping that names them travels separately and, over ASMail, arrives
    * 7-15s later. Both are needed before the tile appears — see emitRelaySlot.
+   *
+   * A hint only: on a video slot probing padding fires it too, so it merely
+   * starts confirmSlotMedia, which looks for a decoded frame. A real camera
+   * whose first frame is late is picked up by the periodic slot report.
    */
   function watchRelaySlot(slot: ClientRelaySlot): void {
     const track = slot.transceiver.receiver.track;
@@ -762,13 +794,83 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     }
     slot.watched = true;
     if (!track.muted) {
-      slot.hasMedia = true;
+      confirmSlotMediaSoon(slot);
     }
     track.addEventListener('unmute', () => {
-      slot.hasMedia = true;
-      console.log(`[Client ${ownAddr}] Relay slot ${slot.declaration.mid} started carrying media`);
-      emitRelaySlot(slot);
+      console.log(`[Client ${ownAddr}] Relay slot ${slot.declaration.mid} got its first RTP`);
+      confirmSlotMediaSoon(slot);
     });
+  }
+
+  /**
+   * Re-zeroes what counts as media on a slot whose occupant has just left: the
+   * receiver's counters only ever grow, and the next occupant must show frames
+   * of their own.
+   */
+  function takeMediaBaseline(slot: ClientRelaySlot): void {
+    slot.mediaBaseline = null;
+    slot.mediaEpoch += 1;
+    // The reading itself is taken by markSlotMediaIfReal, from the first stats
+    // that come back - this one, or the next slot report if this one fails.
+    void confirmSlotMedia(slot);
+  }
+
+  /** Checks now, and once more a moment later, for a first frame to decode. */
+  function confirmSlotMediaSoon(slot: ClientRelaySlot): void {
+    void confirmSlotMedia(slot);
+    setTimeout(() => {
+      void confirmSlotMedia(slot);
+    }, SLOT_MEDIA_RECHECK_MS);
+  }
+
+  /**
+   * Marks a slot as carrying real media once its stats say so, and shows it.
+   * Returns whether the slot has media now.
+   */
+  async function confirmSlotMedia(slot: ClientRelaySlot): Promise<boolean> {
+    if (slot.hasMedia) {
+      return true;
+    }
+    if (slot.dead || isClosed) {
+      return false;
+    }
+    const epoch = slot.mediaEpoch;
+    const report = await inboundReportOf(slot.transceiver.receiver);
+    return markSlotMediaIfReal(slot, report, epoch);
+  }
+
+  /**
+   * The decision itself, on a report read while `epoch` was the slot's epoch.
+   * Shared by confirmSlotMedia and the periodic slot report.
+   */
+  function markSlotMediaIfReal(
+    slot: ClientRelaySlot,
+    report: { packets: number; framesDecoded: number | undefined },
+    epoch: number,
+  ): boolean {
+    if (slot.hasMedia) {
+      return true;
+    }
+    if (slot.dead || isClosed || (report.packets < 0) || (epoch !== slot.mediaEpoch)) {
+      return false;
+    }
+    const baseline = slot.mediaBaseline;
+    if (!baseline) {
+      slot.mediaBaseline = { packets: report.packets, frames: report.framesDecoded ?? 0 };
+      return false;
+    }
+    const sinceBaseline = {
+      packetsReceived: report.packets - baseline.packets,
+      framesDecoded: (report.framesDecoded === undefined)
+        ? undefined : report.framesDecoded - baseline.frames,
+    };
+    if (!slotMediaIsReal(slot.declaration.kind, sinceBaseline)) {
+      return false;
+    }
+    slot.hasMedia = true;
+    console.log(`[Client ${ownAddr}] Relay slot ${slot.declaration.mid} started carrying media`);
+    emitRelaySlot(slot);
+    return true;
   }
 
   /**
@@ -778,9 +880,9 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
    * tiles: the owner has to be known, AND there has to be a sign of real media.
    * A mapping is such a sign in itself (the host only sends one once it has put
    * a track in), so it satisfies both at once; the client's own `forAddr` hint
-   * needs an 'unmute' to back it up. Emitting on the reservation alone would
-   * give every not-yet-joined participant of the roster a stream, which hides
-   * the connecting banner behind tiles that never fill.
+   * needs real media to back it up (confirmSlotMedia). Emitting on the
+   * reservation alone would give every not-yet-joined participant of the roster
+   * a stream, which hides the connecting banner behind tiles that never fill.
    */
   function emitRelaySlot(slot: ClientRelaySlot): void {
     if (slot.dead || isClosed) {
@@ -868,22 +970,24 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
    */
   async function inboundReportOf(
     receiver: RTCRtpReceiver,
-  ): Promise<{ packets: number; energy: number | undefined }> {
+  ): Promise<{ packets: number; energy: number | undefined; framesDecoded: number | undefined }> {
     try {
       let packets = -1;
       let energy: number | undefined = undefined;
+      let framesDecoded: number | undefined = undefined;
       (await receiver.getStats()).forEach(report => {
         if (report.type === 'inbound-rtp') {
           const inbound = report as unknown as {
-            packetsReceived?: number; totalAudioEnergy?: number;
+            packetsReceived?: number; totalAudioEnergy?: number; framesDecoded?: number;
           };
           packets = inbound.packetsReceived ?? 0;
           energy = inbound.totalAudioEnergy;
+          framesDecoded = inbound.framesDecoded;
         }
       });
-      return { packets, energy };
+      return { packets, energy, framesDecoded };
     } catch {
-      return { packets: -1, energy: undefined };
+      return { packets: -1, energy: undefined, framesDecoded: undefined };
     }
   }
 
@@ -913,7 +1017,11 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
     for (const slot of relaySlots.values()) {
       const mid = slot.declaration.mid;
       const track = slot.transceiver.receiver.track;
+      const epoch = slot.mediaEpoch;
       const report = await inboundReportOf(slot.transceiver.receiver);
+      // The safety net of confirmSlotMedia: a camera whose first keyframe came
+      // after both of its checks is shown here, within one report period.
+      markSlotMediaIfReal(slot, report, epoch);
       const packets = report.packets;
       const previous = slotReportState.get(mid);
       const owner = slot.mappedOwner ?? slot.emittedFor;
@@ -931,11 +1039,14 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
       // Silence with an owner named: the fault this report exists for.
       if (owner && mappedSince && ((now - mappedSince) >= SLOT_SILENCE_REPORT_MS)
         && (packets >= 0) && previous && (packets === previous.packets)) {
-        log.warn(
-          `relay slot ${mid} (${slot.declaration.kind}) has carried ${owner} for `
-          + `${Math.round((now - mappedSince) / 1000)}s without a single packet: `
-          + `the host says it filled this m-line and nothing is arriving`,
-        );
+        const silentFor = `${Math.round((now - mappedSince) / 1000)}s`;
+        log.warn(slot.mappedOwner
+          ? `relay slot ${mid} (${slot.declaration.kind}) has carried ${owner} for `
+            + `${silentFor} without a single packet: `
+            + `the host says it filled this m-line and nothing is arriving`
+          : `relay slot ${mid} (${slot.declaration.kind}) has been shown for ${owner} for `
+            + `${silentFor} on its reservation alone: the host never mapped it, `
+            + `and nothing is arriving`);
       }
     }
     log.info(`relay slots: ${parts.join(' | ')}`);
@@ -988,6 +1099,7 @@ export function createClientChannel(params: ClientChannelParams): ClientWebRTCCh
         + `(track muted=${slot.transceiver.receiver.track?.muted ?? 'no track'})`,
       );
       Object.assign(slot, clearedRelaySlotOnDeparture());
+      takeMediaBaseline(slot);
     }
   }
 

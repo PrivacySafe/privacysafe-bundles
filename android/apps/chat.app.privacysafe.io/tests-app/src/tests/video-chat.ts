@@ -65,6 +65,7 @@ import {
   kindsAlreadyForwarded,
   pickSlot,
   relaySlotOwnerToShow,
+  slotMediaIsReal,
 } from '@video/common/services/relay-slots.ts';
 import {
   STREAM_INFO_BATCH_WINDOW_MS,
@@ -3625,6 +3626,30 @@ describe(`Video Chat Star Architecture`, () => {
       expect(relaySlotOwnerToShow({ mappedOwner: null, hasMedia: true }))
         .withContext(`media on a slot reserved for nobody in particular says nothing`)
         .toBeUndefined();
+    }, 5000);
+
+    itCond(`takes a video slot's first RTP for media only once a frame decodes`, async () => {
+      // Group call of 2026-12-10: 2 packets of probing padding on the empty video
+      // slot of a participant whose device was off fired 'unmute', and both
+      // viewers got a tile for them that never filled.
+      expect(slotMediaIsReal('video', { packetsReceived: 2, framesDecoded: 0 }))
+        .withContext(`padding: packets, but not a single frame`)
+        .toBeFalse();
+      expect(slotMediaIsReal('video', { packetsReceived: 2 }))
+        .withContext(`no frame count reported is no frame`)
+        .toBeFalse();
+      expect(slotMediaIsReal('video', { packetsReceived: 40, framesDecoded: 1 }))
+        .withContext(`a camera: its first frame has decoded`)
+        .toBeTrue();
+      expect(slotMediaIsReal('audio', { packetsReceived: 5 }))
+        .withContext(`audio: only a sender puts RTP on an audio m-line`)
+        .toBeTrue();
+      expect(slotMediaIsReal('audio', { packetsReceived: 0 }))
+        .withContext(`nothing since the baseline`)
+        .toBeFalse();
+      expect(slotMediaIsReal('video', { packetsReceived: -1, framesDecoded: 3 }))
+        .withContext(`no report at all`)
+        .toBeFalse();
     }, 5000);
 
     itCond(`leaves no relay slot that a departed participant could be shown in`, async () => {

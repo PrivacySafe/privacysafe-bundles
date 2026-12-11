@@ -122,7 +122,7 @@ export function makeAppDistInfo() {
     }
     const downloader = w3n.system?.platform?.downloader;
     if (!downloader) {
-      return cachedInfo
+      return cachedInfo;
     }
     return procSync
       .startOrChain(UPDATE_INFO_FILE, async () => {

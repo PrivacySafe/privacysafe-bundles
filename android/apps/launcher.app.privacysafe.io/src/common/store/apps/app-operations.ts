@@ -21,9 +21,16 @@ import { defer } from '@v1nt1248/3nclient-lib/utils';
 type PostInstallState = web3n.system.apps.PostInstallState;
 
 /**
- * @param onInstalled is called right after a successful install, before the
- * 'installing' process is removed, so that the UI never shows the app as idle
- * and still not updated in between.
+ * Installs the given app version and tracks the operation as an 'installing'
+ * process for the UI.
+ * @param appId app's identifier
+ * @param version app's version to install
+ * @param delProcess removes a process from the processes place
+ * @param upsertProcess adds or updates a process in the processes place
+ * @param onInstalled optional callback called right after a successful
+ * install, before the 'installing' process is removed, so that the UI never
+ * shows the app as idle and still not updated in between
+ * @returns post-install state reported by the installer
  */
 export async function installApp(
   appId: string,
@@ -51,7 +58,6 @@ export async function downloadApp(
   delProcess: ProcessesPlace['delProcess'],
   upsertProcess: ProcessesPlace['upsertProcess'],
 ): Promise<void> {
-  // eslint-disable-next-line @typescript-eslint/no-invalid-void-type
   const deferred = defer<void>();
   upsertProcess(appId, {
     procType: 'downloading',
