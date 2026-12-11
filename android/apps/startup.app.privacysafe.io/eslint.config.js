@@ -14,7 +14,9 @@ export default [
       './doc/**/*.*',
       './public/**/*.*',
       './src/**/*.js',
+      './src/libs/**/*.d.ts',
       './src-deno/**/*.js',
+      './src-deno/**/*.d.ts',
       './shared/**/*.js',
       'push-to-github.sh',
     ],
@@ -58,7 +60,6 @@ export default [
       'no-debugger': 'off',
       'no-undef': 'off',
       'default-case': ['error'],
-      'import/prefer-default-export': 'off',
       'lines-between-class-members': 'off',
       'no-param-reassign': 'off',
       'no-return-assign': 'off',
@@ -147,6 +148,15 @@ export default [
 
       'vue/no-v-model-argument': 'off',
       'vue/multi-word-component-names': 'off',
+      'vue/attributes-order': 'off',
+      'vue/first-attribute-linebreak': 'off',
+      'vue/html-closing-bracket-newline': 'off',
+      'vue/html-closing-bracket-spacing': 'off',
+      'vue/html-indent': 'off',
+      'vue/html-self-closing': 'off',
+      'vue/max-attributes-per-line': 'off',
+      'vue/multiline-html-element-content-newline': 'off',
+      'vue/mustache-interpolation-spacing': 'off',
       'vue/no-duplicate-attributes': [
         'error',
         {

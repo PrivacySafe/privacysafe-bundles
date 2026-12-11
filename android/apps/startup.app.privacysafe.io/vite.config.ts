@@ -1,15 +1,14 @@
 import {resolve} from 'node:path';
-import {type UserConfig, defineConfig} from 'vite';
+import {type ConfigEnv, defineConfig} from 'vite';
 import vue from '@vitejs/plugin-vue';
 import vueDevTools from 'vite-plugin-vue-devtools';
 
 // https://vitejs.dev/config/
-// @ts-ignore
-export default defineConfig(({mode}: UserConfig) => {
+export default defineConfig(({mode}: ConfigEnv) => {
   const isDev = mode === 'development';
 
   const server = {
-    port: '3030',
+    port: 3030,
     cors: {origin: '*'},
   };
   const define = {
@@ -29,19 +28,11 @@ export default defineConfig(({mode}: UserConfig) => {
   return {
     server,
 
-    css: {
-      preprocessorOptions: {
-        scss: {
-          api: 'modern-compiler',
-        },
-      },
-    },
-
     build: {
       // reference: https://rollupjs.org/configuration-options/
       rollupOptions: {
         input: {
-          main: resolve(__dirname, './index.html'),
+          main: resolve(import.meta.dirname, './index.html'),
         },
         output: [
           {
@@ -60,7 +51,7 @@ export default defineConfig(({mode}: UserConfig) => {
     resolve: {
       alias: {
         vue: 'vue/dist/vue.esm-bundler.js',
-        '@': resolve(__dirname, './src')
+        '@': resolve(import.meta.dirname, './src')
       },
     },
   };

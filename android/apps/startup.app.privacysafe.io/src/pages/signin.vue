@@ -20,7 +20,7 @@
   import { useRouter } from 'vue-router';
   import { storeToRefs } from 'pinia';
   import { NOTIFICATIONS_KEY, type NotificationsPlugin } from '@v1nt1248/3nclient-lib/plugins';
-  import { Nullable, Ui3nButton, Ui3nInput, Ui3nRipple as vUi3nRipple, Ui3nSwitch } from '@v1nt1248/3nclient-lib';
+  import { Nullable, Ui3nButton, Ui3nIcon, Ui3nInput, Ui3nRipple as vUi3nRipple, Ui3nSwitch } from '@v1nt1248/3nclient-lib';
   import { useLoggedInUserStore } from '@/stores/logged-in-user.store';
   import { APP_ROUTES } from '@/constants';
   import { areAddressesEqual, UserIdParseException } from '@/utils/canonical-address';
@@ -54,7 +54,6 @@ import { parse3NWebURL } from '@/utils/signup-links';
       field: '',
       isTouched: false,
       errorMessage: '',
-      isMenuOpen: false,
     },
     password: {
       field: '',
@@ -111,47 +110,48 @@ import { parse3NWebURL } from '@/utils/signup-links';
   }
 
   async function signIn() {
-    if (!isFormValid.value) {
+    if (!isFormValid.value || signInProgress.value !== null) {
       return;
     }
 
+    const login = form.value.login.field;
+    const password = form.value.password.field;
+
     try {
       signInProgress.value = 0;
-      const userExistOnDisk = usersOnDisk.value.find(u => areAddressesEqual(u, form.value.login.field));
+      const userExistOnDisk = usersOnDisk.value.find(u => areAddressesEqual(u, login));
+      let storageOpened: boolean;
       if (userExistOnDisk) {
-        const storageOpened = await w3n.signIn.useExistingStorage(
-          form.value.login.field,
-          form.value.password.field,
+        storageOpened = await w3n.signIn.useExistingStorage(
+          login,
+          password,
           val => (signInProgress.value = val),
         );
-        if (storageOpened) {
-          return switchToPostLoginPage(form.value.login.field);
+      } else {
+        const userExistsRemotely = await w3n.signIn.startLoginToRemoteStorage(login);
+        if (!userExistsRemotely) {
+          form.value.login.isTouched = true;
+          form.value.login.errorMessage = t('err.login_not_recognized', { login });
+          return;
         }
 
-        form.value.password.isTouched = false;
-        form.value.password.field = '';
-        form.value.password.errorMessage = t('err.incorrect_password');
-        return;
+        storageOpened = await w3n.signIn.completeLoginAndLocalSetup(
+          password,
+          val => (signInProgress.value = val),
+        );
       }
 
-      const userExistsRemotely = await w3n.signIn.startLoginToRemoteStorage(form.value.login.field);
-      if (!userExistsRemotely) {
-        form.value.login.isTouched = false;
-        form.value.login.errorMessage = t('err.login_not_recognized', { login: form.value.login.field });
-        return;
-      }
-
-      const storageOpened = await w3n.signIn.completeLoginAndLocalSetup(
-        form.value.password.field,
-        val => (signInProgress.value = val),
-      );
       if (storageOpened) {
-        return switchToPostLoginPage(form.value.login.field);
+        return await switchToPostLoginPage(login);
       }
+
+      form.value.password.isTouched = true;
+      form.value.password.field = '';
+      form.value.password.errorMessage = t('err.incorrect_password');
     } catch (err) {
       console.error(err);
-      const indOfAt = form.value.login.field.indexOf('@');
-      const domain = form.value.login.field.substring(indOfAt + 1);
+      const indOfAt = login.indexOf('@');
+      const domain = login.substring(indOfAt + 1);
 
       let errMsg = '';
       if ((err as UserIdParseException).type === 'user-id-parse') {
@@ -219,15 +219,25 @@ import { parse3NWebURL } from '@/utils/signup-links';
           v-model="form.login.field"
           :placeholder="t('placeholder.username')"
           :items="usersOnDisk"
+          :disabled="signInProgress !== null"
           :display-state-mode="form.login.isTouched && form.login.errorMessage ? 'error' : undefined"
-          :display-state-message="
-            !form.login.isMenuOpen && form.login.isTouched && form.login.errorMessage
-              ? form.login.errorMessage
-              : ''
-          "
-          @open:menu="form.login.isMenuOpen = $event"
           @update:model-value="ev => onFieldUpdate(ev, 'login')"
         />
+
+        <div
+          v-if="form.login.isTouched && form.login.errorMessage"
+          :class="$style.fieldError"
+          role="alert"
+        >
+          <ui3n-icon
+            icon="round-warning"
+            width="16"
+            height="16"
+            color="var(--error-content-focused)"
+            :class="$style.errorIcon"
+          />
+          <span>{{ form.login.errorMessage }}</span>
+        </div>
       </div>
 
       <div :class="$style.row">
@@ -235,10 +245,8 @@ import { parse3NWebURL } from '@/utils/signup-links';
           v-model="form.password.field"
           :type="doesPasswordShow ? 'text' : 'password'"
           :placeholder="t('placeholder.enter_password')"
+          :disabled="signInProgress !== null"
           :display-state-mode="form.password.isTouched && form.password.errorMessage ? 'error' : undefined"
-          :display-state-message="
-            form.password.isTouched && form.password.errorMessage ? form.password.errorMessage : ''
-          "
           :class="$style.password"
           @update:model-value="ev => onFieldUpdate(ev, 'password')"
           @keyup.enter="signIn"
@@ -254,6 +262,21 @@ import { parse3NWebURL } from '@/utils/signup-links';
           :class="$style.showPasswordBtn"
           @click.stop.prevent="doesPasswordShow = !doesPasswordShow"
         />
+
+        <div
+          v-if="form.password.isTouched && form.password.errorMessage"
+          :class="$style.fieldError"
+          role="alert"
+        >
+          <ui3n-icon
+            icon="round-warning"
+            width="16"
+            height="16"
+            color="var(--error-content-focused)"
+            :class="$style.errorIcon"
+          />
+          <span>{{ form.password.errorMessage }}</span>
+        </div>
       </div>
     </div>
 
@@ -276,7 +299,7 @@ import { parse3NWebURL } from '@/utils/signup-links';
           :class="[
             $style.bigBtnLayout,
             $style.siginInBtn,
-            !!isFormValid && !signInProgress ? $style.siginInBtnEnabled : '',
+            isFormValid && signInProgress === null ? $style.siginInBtnEnabled : '',
           ]"
           @click="signIn"
         >
@@ -336,7 +359,7 @@ import { parse3NWebURL } from '@/utils/signup-links';
 </template>
 
 <style lang="scss" module>
-  @use '@/assets/styles/_mixins' as mixins;
+  @use '@/assets/styles/mixins' as mixins;
 
   .signin {
     position: relative;
@@ -350,9 +373,11 @@ import { parse3NWebURL } from '@/utils/signup-links';
     padding-left: var(--spacing-xs);
     padding-right: var(--spacing-xs);
     width: 100%;
+
     img {
       width: 100%;
     }
+
     margin-top: calc(var(--spacing-xl) * 2);
   }
 
@@ -364,12 +389,29 @@ import { parse3NWebURL } from '@/utils/signup-links';
     margin-top: var(--spacing-xl);
   }
 
+  .fieldError {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--spacing-xs);
+    margin-top: var(--spacing-xs);
+    margin-bottom: var(--spacing-s);
+    color: var(--error-content-focused);
+    font-size: var(--font-12);
+    line-height: var(--font-16);
+    overflow-wrap: anywhere;
+
+    .errorIcon {
+      flex-shrink: 0;
+    }
+  }
+
   .row {
     position: relative;
     width: 100%;
 
     .showPasswordBtn {
       --btn-size: 28px;
+
       position: absolute;
       max-width: var(--btn-size) !important;
       width: var(--btn-size) !important;
@@ -410,6 +452,7 @@ import { parse3NWebURL } from '@/utils/signup-links';
 
   .siginInBtnEnabled {
     cursor: pointer;
+
     &:hover {
       filter: brightness(1.1);
       transition: 0.3s ease;
@@ -419,7 +462,6 @@ import { parse3NWebURL } from '@/utils/signup-links';
 
   .scanBtn {
     margin-top: calc(var(--spacing-m) * 1.5);
-
     position: relative;
     width: 100%;
     height: var(--spacing-xxl);
@@ -429,12 +471,11 @@ import { parse3NWebURL } from '@/utils/signup-links';
     border-radius: var(--spacing-xxl);
     font-size: var(--font-20);
     font-weight: 500;
-
     border-style: solid;
     border-width: 2px;
     border-color: var(--signin-green);
-
     cursor: pointer;
+
     &:hover {
       filter: brightness(1.1);
       transition: 0.3s ease;
@@ -445,6 +486,7 @@ import { parse3NWebURL } from '@/utils/signup-links';
   .createAccountBtn {
     cursor: pointer;
     background: var(--signin-orange);
+
     &:hover {
       filter: brightness(1.1);
       transition: 0.3s ease;
@@ -454,6 +496,7 @@ import { parse3NWebURL } from '@/utils/signup-links';
   .line {
     margin-top: calc(var(--spacing-m) * 0.75);
     margin-bottom: calc(var(--spacing-m) * 0.75);
+
     .textInLine {
       display: flex;
       align-items: center;
@@ -462,15 +505,18 @@ import { parse3NWebURL } from '@/utils/signup-links';
       font-weight: 600;
       color: var(--signin-gray);
     }
+
     .textInLine::before,
     .textInLine::after {
       content: '';
       flex: 1;
       border-bottom: 1px solid var(--signin-gray);
     }
+
     .textInLine::before {
       margin-right: var(--spacing-s);
     }
+
     .textInLine::after {
       margin-left: var(--spacing-s);
     }
@@ -480,9 +526,11 @@ import { parse3NWebURL } from '@/utils/signup-links';
     display: flex;
     align-items: center;
     justify-content: center;
+
     span {
       padding-right: var(--spacing-xs);
     }
+
     .heart {
       font-size: var(--font-24);
     }

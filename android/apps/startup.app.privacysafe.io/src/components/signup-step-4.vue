@@ -17,7 +17,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
-  import { Ui3nButton, Ui3nCheckbox } from '@v1nt1248/3nclient-lib';
+  import { Ui3nCheckbox } from '@v1nt1248/3nclient-lib';
 
   const emits = defineEmits<{
     (event: 'change:step', payload: { step: number; query?: Record<string, string> }): void;
@@ -151,6 +151,7 @@
       font-weight: 500;
       cursor: pointer;
       background: var(--signin-orange);
+
       &:hover {
         filter: brightness(1.1);
         transition: 0.3s ease;

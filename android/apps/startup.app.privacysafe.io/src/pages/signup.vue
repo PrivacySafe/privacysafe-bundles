@@ -17,7 +17,6 @@
 <script setup lang="ts">
   import { ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { useI18n } from 'vue-i18n';
   import { Ui3nButton } from '@v1nt1248/3nclient-lib';
   import { APP_ROUTES } from '@/constants';
   import SignupStep1 from '@/components/signup-step-1.vue';
@@ -26,7 +25,6 @@
   import SignupStep4 from '@/components/signup-step-4.vue';
   import ProgressPage from '@/components/progress.vue';
 
-  const { t } = useI18n();
   const route = useRoute();
   const router = useRouter();
 

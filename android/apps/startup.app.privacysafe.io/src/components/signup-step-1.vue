@@ -59,7 +59,7 @@
     }
 
     const { token, isStandardService } = params;
-    const { domains, errMsgLabel, okMsgLabel } = await getDomainsFor(params);
+    const { domains, errMsgLabel } = await getDomainsFor(params);
 
     if (domains) {
       const domainToChoose = domains[0];
@@ -205,7 +205,7 @@
       padding: var(--spacing-m);
       border-radius: 12px;
       border: 1.5px solid color-mix(in oklch, var(--default-fill-default), transparent 80%);
-      text-shadow: 0 1px 2px oklch(0% 0 0 / 0.4);
+      text-shadow: 0 1px 2px oklch(0% 0 0deg / 0.4);
       line-height: 1;
       cursor: pointer;
       transition: 0.3s ease;
@@ -276,6 +276,7 @@
 
     .line {
       margin-bottom: calc(var(--spacing-m) * 0.75);
+
       .textInLine {
         display: flex;
         align-items: center;
@@ -284,15 +285,18 @@
         font-size: var(--font-12);
         font-weight: 600;
       }
+
       .textInLine::before,
       .textInLine::after {
         content: '';
         flex: 1;
         border-bottom: 1px solid var(--signin-gray);
       }
+
       .textInLine::before {
         margin-right: var(--spacing-s);
       }
+
       .textInLine::after {
         margin-left: var(--spacing-s);
       }

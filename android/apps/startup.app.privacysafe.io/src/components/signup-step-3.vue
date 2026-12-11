@@ -148,7 +148,7 @@ import { storeToRefs } from 'pinia';
     .main {
       position: relative;
       width: 100%;
-      min-height: calc(var(--spacing-xxl)*2.75);
+      min-height: calc(var(--spacing-xxl) * 2.75);
       padding-top: var(--spacing-m);
       margin-bottom: var(--spacing-l);
     }

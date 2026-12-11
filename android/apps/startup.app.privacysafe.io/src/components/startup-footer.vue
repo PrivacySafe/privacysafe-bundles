@@ -25,20 +25,19 @@
 
 
 <style lang="scss" module>
-  @use '@/assets/styles/_mixins' as mixins;
+  @use '@/assets/styles/mixins' as mixins;
 
   .footer {
     bottom: 0;
     left: 0;
     right: 0;
-    min-height: calc(var(--spacing-xxl)*1.5);
+    min-height: calc(var(--spacing-xxl) * 1.5);
     border-top: 1px solid var(--signin-gray);
-
     font-size: var(--font-12);
-
     display: flex;
     align-items: center;
     justify-content: center;
+
     span {
       padding-right: var(--spacing-xs);
     }
@@ -48,13 +47,13 @@
     }
   }
 
-  @media screen and (min-height: 500px) {
+  @media screen and (height >= 500px) {
     .footer {
       position: fixed;
     }
   }
 
-  @media screen and (max-height: 500px) {
+  @media screen and (height <= 500px) {
     .footer {
       position: relative;
       margin-top: var(--spacing-xxl);

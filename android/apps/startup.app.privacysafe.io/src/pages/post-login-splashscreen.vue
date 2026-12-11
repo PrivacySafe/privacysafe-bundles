@@ -184,15 +184,17 @@
   .info {
     position: relative;
     width: 100%;
-    min-height: calc(var(--spacing-xxl)*10);
+    min-height: calc(var(--spacing-xxl) * 10);
     padding-left: var(--spacing-m);
     padding-right: var(--spacing-m);
 
     .logoBlock {
       width: 100%;
+
       img {
         width: 100%;
       }
+
       margin-top: calc(var(--spacing-xl) * 2);
     }
 
@@ -207,7 +209,7 @@
 
     .logs {
       margin-top: var(--spacing-m);
-      margin-bottom: calc(var(--spacing-xxl)*2);
+      margin-bottom: calc(var(--spacing-xxl) * 2);
 
       .title {
         font-size: var(--font-15);
@@ -235,6 +237,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+
     span {
       padding-right: var(--spacing-xs);
     }
@@ -256,6 +259,7 @@
     width: 360px;
     height: 360px;
   }
+
   .anim-logo-center {
     position: absolute;
     top: 50%; left: 50%;
@@ -264,6 +268,7 @@
     height: 80px;
     z-index: 10;
   }
+
   .anim-rings-svg {
     position: absolute;
     top: 0; left: 0;
@@ -274,10 +279,10 @@
   .anim-ring-2 { stroke: #ff5520; stroke-width: 1.5; opacity: 0.55; }
   .anim-ring-3 { stroke: #ff6830; stroke-width: 1; opacity: 0.3; }
   .anim-ring-4 { stroke: #ff3000; stroke-width: 2; opacity: 0.7; }
-  .anim-rings-group-1 { transform-origin: 180px 180px; animation: rotateCW 12s linear infinite; }
-  .anim-rings-group-2 { transform-origin: 180px 180px; animation: rotateCCW 18s linear infinite; }
-  .anim-rings-group-3 { transform-origin: 180px 180px; animation: rotateCW 24s linear infinite; }
-  @keyframes rotateCW  { from{transform:rotate(0deg)}   to{transform:rotate(360deg)} }
-  @keyframes rotateCCW { from{transform:rotate(0deg)}   to{transform:rotate(-360deg)} }
+  .anim-rings-group-1 { transform-origin: 180px 180px; animation: rotate-cw 12s linear infinite; }
+  .anim-rings-group-2 { transform-origin: 180px 180px; animation: rotate-ccw 18s linear infinite; }
+  .anim-rings-group-3 { transform-origin: 180px 180px; animation: rotate-cw 24s linear infinite; }
+  @keyframes rotate-cw  { from{transform:rotate(0deg)}   to{transform:rotate(360deg)} }
+  @keyframes rotate-ccw { from{transform:rotate(0deg)}   to{transform:rotate(-360deg)} }
 
 </style>

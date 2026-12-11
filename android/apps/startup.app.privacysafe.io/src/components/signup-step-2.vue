@@ -34,7 +34,7 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
   const route = useRoute();
 
   const signupStore = useSignupStore();
-  const { userDomain, srvToken, availableDomains } = storeToRefs(signupStore);
+  const { userDomain, srvToken } = storeToRefs(signupStore);
   const { setStoreFieldValue } = signupStore;
 
   if (route.query.token && !srvToken.value) {
@@ -232,7 +232,7 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
     .main {
       position: relative;
       width: 100%;
-      min-height: calc(var(--spacing-xxl)*2.75);
+      min-height: calc(var(--spacing-xxl) * 2.75);
       padding-top: var(--spacing-m);
       margin-bottom: var(--spacing-l);
     }

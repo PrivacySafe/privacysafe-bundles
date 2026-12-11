@@ -25,7 +25,6 @@
     placeholder?: string;
     items: string[];
     displayStateMode?: 'error' | 'success';
-    displayStateMessage?: string;
     disabled?: boolean;
   }>();
   const emits = defineEmits<{
@@ -186,7 +185,6 @@
           :placeholder="placeholder"
           clearable
           :display-state-mode="displayStateMode"
-          :display-state-message="displayStateMessage"
           :disabled="disabled"
           @keydown.down="onKeydown($event, 'down')"
           @keydown.up="onKeydown($event, 'up')"
@@ -222,7 +220,7 @@
 </template>
 
 <style lang="scss" module>
-  @use '@/assets/styles/_mixins' as mixins;
+  @use '@/assets/styles/mixins' as mixins;
 
   .loginSelector {
     position: relative;
