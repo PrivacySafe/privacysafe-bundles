@@ -49,13 +49,8 @@ export const useSignupStore = defineStore('signup', () => {
     okMsgLabel?: string;
   }> {
     const { signupUrl, token, isStandardService } = params || {};
-    if (isStandardService) {
-      await w3n.signUp.setSignUpServer(defaultSignupURL);
-    } else {
-      await w3n.signUp.setSignUpServer(signupUrl);
-    }
-
     try {
+      await w3n.signUp.setSignUpServer(isStandardService ? defaultSignupURL : signupUrl);
       const domains = await w3n.signUp.getAvailableDomains(token);
       if (domains.length > 0) {
         return {

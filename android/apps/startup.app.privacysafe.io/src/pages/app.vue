@@ -24,6 +24,7 @@ import { sleep } from '@v1nt1248/3nclient-lib/utils';
 import { useRouter } from 'vue-router';
 import { APP_ROUTES } from '@/constants';
 import { storeToRefs } from 'pinia';
+import CustomScrollbar from '@/components/custom-scrollbar.vue';
 
 const router = useRouter();
 
@@ -59,13 +60,13 @@ onBeforeMount(async () => {
 
 <template>
   <section :class="$style.app">
-    <div :class="$style.body">
+    <custom-scrollbar>
       <router-view v-slot="{ Component }">
-        <transition>
+        <transition mode="out-in">
           <component :is="Component" />
         </transition>
       </router-view>
-    </div>
+    </custom-scrollbar>
   </section>
 </template>
 
@@ -79,12 +80,5 @@ onBeforeMount(async () => {
     // background-color: var(--color-bg-block-primary-default);
 
     color: var(--color-text-block-primary-default);
-  }
-
-  .body {
-    position: fixed;
-    width: 100%;
-    height: 100%;
-    overflow: hidden auto;
   }
 </style>

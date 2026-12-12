@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script setup lang="ts">
-  import { ref } from 'vue';
+  import { ref, watch } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { Ui3nButton } from '@v1nt1248/3nclient-lib';
   import { APP_ROUTES } from '@/constants';
@@ -28,8 +28,24 @@
   const route = useRoute();
   const router = useRouter();
 
-  const step = ref((route.query.step as string) ? Number(route.query.step) : 1);
+  function stepFromQuery(): number {
+    const queryStep = Number(route.query.step);
+    return Number.isInteger(queryStep) && queryStep >= 1 && queryStep <= 5 ? queryStep : 1;
+  }
+
+  const step = ref(stepFromQuery());
   const stepTitleTxt = ref('');
+
+  // the page component is reused when only query changes (e.g. progress page sends user back to step 2)
+  watch(
+    () => route.query.step,
+    () => {
+      // don't re-render leaving page, when navigating to another route
+      if (route.name === APP_ROUTES.SIGNUP) {
+        step.value = stepFromQuery();
+      }
+    },
+  );
 
   function changeStep(payload: { step: number; query?: Record<string, string> }) {
     stepTitleTxt.value = '';

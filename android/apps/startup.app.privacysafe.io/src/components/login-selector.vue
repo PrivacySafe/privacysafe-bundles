@@ -18,6 +18,7 @@
   import { computed, ref, useTemplateRef, watch } from 'vue';
   import { markSearch } from '@v1nt1248/3nclient-lib/utils';
   import { Ui3nMenu, Ui3nInput, Ui3nHtml as vUi3nHtml, type Nullable } from '@v1nt1248/3nclient-lib';
+  import CustomScrollbar from '@/components/custom-scrollbar.vue';
 
   const props = defineProps<{
     modelValue: string;
@@ -149,7 +150,7 @@
           const selectedItemIndex = filteredItems.value.findIndex(
             i => i.toLowerCase() === props.modelValue.toLowerCase(),
           );
-          activeItemIndex.value = selectedItemIndex || 0;
+          activeItemIndex.value = selectedItemIndex >= 0 ? selectedItemIndex : 0;
         }
       } else {
         activeItemIndex.value = null;
@@ -170,12 +171,12 @@
   <div :class="$style.loginSelector">
     <ui3n-menu
       v-model="isMenuOpen"
+      width="100%"
       :offset-x="-2"
       :offset-y="-12"
       position-autoupdate
       :content-border-radius="8"
       :content-styles="{ width: '100%' }"
-      :class="$style.menu"
       :disabled="disabled"
     >
       <div :class="$style.activator">
@@ -197,22 +198,26 @@
       </div>
 
       <template #menu>
-        <div
-          ref="body"
-          :class="[$style.body, !filteredItems.length && $style.empty]"
-        >
-          <div
-            v-for="(item, index) in filteredItems"
-            :id="item"
-            :key="item"
-            v-ui3n-html="markSearch(item, modelValue || '')"
-            :class="[
-              $style.item,
-              activeItemIndex === index && $style.itemSelected,
-              disabled && $style.itemDisabled,
-            ]"
-            @click.stop.prevent="onItemClick(item)"
-          />
+        <div :class="$style.menuScroll">
+          <custom-scrollbar>
+            <div
+              ref="body"
+              :class="[$style.body, !filteredItems.length && $style.empty]"
+            >
+              <div
+                v-for="(item, index) in filteredItems"
+                :id="item"
+                :key="item"
+                v-ui3n-html="markSearch(item, modelValue || '')"
+                :class="[
+                  $style.item,
+                  activeItemIndex === index && $style.itemSelected,
+                  disabled && $style.itemDisabled,
+                ]"
+                @click.stop.prevent="onItemClick(item)"
+              />
+            </div>
+          </custom-scrollbar>
         </div>
       </template>
     </ui3n-menu>
@@ -236,27 +241,29 @@
       margin-bottom: var(--spacing-xs);
     }
 
-    .menu {
-      width: 100%;
-      max-width: 100% !important;
-
-      & > div {
-        max-width: 100% !important;
-      }
-    }
-
     .activator {
       position: relative;
       width: 100%;
     }
 
+    // the list grows with its items up to max height, then scrolls with custom scrollbar
+    .menuScroll {
+      --menu-max-height: 140px;
+
+      width: 100%;
+      background-color: var(--color-bg-control-secondary-default);
+
+      & > [data-ui3n='scrollbar-vertical'],
+      & > [data-ui3n='scrollbar-vertical'] > div:first-child {
+        height: auto;
+        max-height: var(--menu-max-height);
+      }
+    }
+
     .body {
       position: relative;
       width: 100%;
-      max-height: 140px;
-      background-color: var(--color-bg-control-secondary-default);
       padding: var(--spacing-xs);
-      overflow-y: auto;
 
       &.empty {
         padding: 0;

@@ -112,7 +112,6 @@
         justify-content: flex-start;
         align-items: flex-start;
         row-gap: 12px;
-        overflow-y: auto;
 
         .item {
           display: flex;

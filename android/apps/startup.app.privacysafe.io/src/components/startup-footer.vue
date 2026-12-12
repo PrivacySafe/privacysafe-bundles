@@ -33,6 +33,7 @@
     right: 0;
     min-height: calc(var(--spacing-xxl) * 1.5);
     border-top: 1px solid var(--signin-gray);
+    background: #000;
     font-size: var(--font-12);
     display: flex;
     align-items: center;
@@ -53,7 +54,7 @@
     }
   }
 
-  @media screen and (height <= 500px) {
+  @media screen and (height < 500px) {
     .footer {
       position: relative;
       margin-top: var(--spacing-xxl);

@@ -179,22 +179,36 @@ import { parse3NWebURL } from '@/utils/signup-links';
 
   const qrScanPossible = !!w3n.scanUrlQR;
   async function scanStartupUrlFromQR() {
-    const scannedURL = await w3n.scanUrlQR!(['', '']);
-    if (!scannedURL) {
-      return;
-    }
-    const params = parse3NWebURL(scannedURL);
-    if (!params) {
-      return;
-    }
-    const haveSignupDomains = await checkSignupParamsAndSetDomains(params);
-    if (haveSignupDomains) {
-      router.push({
-        name: APP_ROUTES.SIGNUP,
-        query: {
-          step: 2,
-          domain: availableDomains.value[0]
-        },
+    try {
+      const scannedURL = await w3n.scanUrlQR!(['', '']);
+      if (!scannedURL) {
+        return;
+      }
+      const params = parse3NWebURL(scannedURL);
+      if (!params) {
+        $createNotice({
+          type: 'error',
+          content: t('signup.choice.err.general'),
+          duration: 4000,
+        });
+        return;
+      }
+      const haveSignupDomains = await checkSignupParamsAndSetDomains(params);
+      if (haveSignupDomains) {
+        await router.push({
+          name: APP_ROUTES.SIGNUP,
+          query: {
+            step: 2,
+            domain: availableDomains.value[0]
+          },
+        });
+      }
+    } catch (err) {
+      console.error(err);
+      $createNotice({
+        type: 'error',
+        content: t('signup.choice.err.general'),
+        duration: 4000,
       });
     }
   }
@@ -300,8 +314,14 @@ import { parse3NWebURL } from '@/utils/signup-links';
             $style.bigBtnLayout,
             $style.siginInBtn,
             isFormValid && signInProgress === null ? $style.siginInBtnEnabled : '',
+            signInProgress !== null ? $style.siginInBtnBusy : '',
           ]"
+          role="button"
+          tabindex="0"
+          :aria-disabled="!isFormValid || signInProgress !== null"
           @click="signIn"
+          @keydown.enter.prevent="signIn"
+          @keydown.space.prevent="signIn"
         >
           {{
             signInProgress === null ? t('signin.btn.login') : t('signin.btn.entering', { percent: signInProgress })
@@ -323,7 +343,11 @@ import { parse3NWebURL } from '@/utils/signup-links';
         <div
           v-ui3n-ripple
           :class="[$style.bigBtnLayout, $style.createAccountBtn]"
+          role="button"
+          tabindex="0"
           @click="createNewAccount"
+          @keydown.enter.prevent="createNewAccount"
+          @keydown.space.prevent="createNewAccount"
         >
           {{ t('signin.btn.make_account') }}
         </div>
@@ -336,7 +360,11 @@ import { parse3NWebURL } from '@/utils/signup-links';
         <div
           v-ui3n-ripple
           :class="$style.scanBtn"
+          role="button"
+          tabindex="0"
           @click="scanStartupUrlFromQR"
+          @keydown.enter.prevent="scanStartupUrlFromQR"
+          @keydown.space.prevent="scanStartupUrlFromQR"
         >
           {{ t('signin.btn.scan_qr') }}
         </div>
@@ -448,9 +476,16 @@ import { parse3NWebURL } from '@/utils/signup-links';
     border-style: solid;
     border-width: 2px;
     border-color: var(--signin-green);
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  .siginInBtnBusy {
+    opacity: 1;
   }
 
   .siginInBtnEnabled {
+    opacity: 1;
     cursor: pointer;
 
     &:hover {

@@ -15,11 +15,12 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script setup lang="ts">
-  import { ref } from 'vue';
+  import { inject, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute } from 'vue-router';
   import { storeToRefs } from 'pinia';
-  import { Ui3nButton, Ui3nInput, Ui3nInputProps, Ui3nProgressLinear } from '@v1nt1248/3nclient-lib';
+  import { NOTIFICATIONS_KEY } from '@v1nt1248/3nclient-lib/plugins';
+  import { Ui3nButton, Ui3nInput, type Ui3nInputProps, Ui3nProgressLinear } from '@v1nt1248/3nclient-lib';
   import { useSignupStore } from '@/stores/signup.store';
   import { areAddressesEqual } from '@/utils/canonical-address';
 import { isStringOk } from '@/utils/validations';
@@ -31,6 +32,7 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
   }>();
 
   const { t } = useI18n();
+  const { $createNotice } = inject(NOTIFICATIONS_KEY)!;
   const route = useRoute();
 
   const signupStore = useSignupStore();
@@ -62,14 +64,19 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
   const isProcessing = ref(false);
   const showCharLimits = ref(false);
   const isLatestValueAvailable = ref(false);
+  const notAvailableAddr = ref('');
 
   function onUsernameChange() {
     const newName = username.value;
     isLatestValueAvailable.value = false;
-    if (inputState.value === 'success') {
+    if (inputState.value === 'success' || notAvailableAddr.value) {
       inputState.value = undefined;
     }
-    scheduledCheck.value = undefined;
+    notAvailableAddr.value = '';
+    if (scheduledCheck.value) {
+      clearTimeout(scheduledCheck.value.timeoutId);
+      scheduledCheck.value = undefined;
+    }
     if (areCharsOkIn(newName)) {
       if (!isNameShort(newName)) {
         if (isNameLong(newName)) {
@@ -140,23 +147,39 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
     if (usernameToCheck !== username.value) {
       return;
     }
+    const isCheckStillRelevant = () =>
+      usernameToCheck === username.value && scheduledCheck.value?.usernameToCheck === usernameToCheck;
+
     try {
       isProcessing.value = true;
       const token = srvToken.value || undefined;
       const availableAddresses = await w3n.signUp.getAvailableAddresses(username.value, token);
-      if ((usernameToCheck !== username.value)
-      || (scheduledCheck.value?.usernameToCheck !== usernameToCheck)) {
+      if (!isCheckStillRelevant()) {
         return;
-      } else {
-        scheduledCheck.value = undefined;
       }
-      const currentAddr = `${username.value}@${userDomain.value}`;      
+      scheduledCheck.value = undefined;
+      const currentAddr = `${username.value}@${userDomain.value}`;
       if (availableAddresses.find(addr => areAddressesEqual(addr, currentAddr))) {
         isLatestValueAvailable.value = true;
         inputState.value = 'success';
+      } else {
+        notAvailableAddr.value = currentAddr;
+        inputState.value = 'error';
+      }
+    } catch (err) {
+      console.error(err);
+      if (isCheckStillRelevant()) {
+        scheduledCheck.value = undefined;
+        $createNotice({
+          type: 'error',
+          content: t('signup.choice.err.general'),
+        });
       }
     } finally {
-      isProcessing.value = false;
+      // a newer check, if any, manages the flag itself
+      if (!scheduledCheck.value) {
+        isProcessing.value = false;
+      }
     }
   }
 
@@ -198,6 +221,12 @@ import { strictASCiiForUsername } from '@/utils/unicode-ranges';
         v-if="isNameShort(username)"
       >
         {{ t('signup.step.create_user.username_length_txt') }}
+      </div>
+
+      <div :class="[$style.text, $style.errorFlash]"
+        v-if="notAvailableAddr"
+      >
+        {{ t('signup.step.create_user.status.addr_not_available', { address: notAvailableAddr }) }}
       </div>
 
       <div :class="[ $style.text, ((inputState === 'error') ? $style.errorFlash : '') ]"

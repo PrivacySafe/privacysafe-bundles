@@ -32,22 +32,34 @@ export function parse3NWebURL(urlStr: string): SignupParamsViaURL | undefined {
     return;
   }
   const token = urlStr.substring(indOfLastSlash + 1);
-  let signupUrl = new URL(`https://${urlStr.substring(customSignupLink.length, indOfLastSlash + 1)}`).href
-  if ((new URL(signupUrl)).hostname.endsWith('.onion')) {
-    signupUrl = `http${signupUrl.substring(5)}`;
-  }
-  if (urlStr.startsWith(customSignupLink)) {
-    return {
-      signupUrl,
-      token,
-    };
-  } else if (urlStr.startsWith(stdSignupLink)) {
+
+  if (urlStr.startsWith(stdSignupLink)) {
     return {
       signupUrl: defaultSignupURL,
       isStandardService: true,
       token,
     };
   }
+
+  if (!urlStr.startsWith(customSignupLink)) {
+    return;
+  }
+
+  let signupUrl: string;
+  try {
+    signupUrl = new URL(`https://${urlStr.substring(customSignupLink.length, indOfLastSlash + 1)}`).href;
+    if (new URL(signupUrl).hostname.endsWith('.onion')) {
+      signupUrl = `http${signupUrl.substring(5)}`;
+    }
+  } catch (err) {
+    console.error(`Can't parse signup url from ${urlStr}`, err);
+    return;
+  }
+
+  return {
+    signupUrl,
+    token,
+  };
 }
 
 export function signupParamsToLink(params: SignupParamsViaURL): string {

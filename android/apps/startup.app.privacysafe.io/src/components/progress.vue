@@ -37,11 +37,14 @@
 
   const isProcessing = ref(false);
 
+  function returnToPasswordStep() {
+    return router.push({ name: APP_ROUTES.SIGNUP, query: { step: 3 } });
+  }
+
   async function createAccountOnServer() {
     try {
       const token = srvToken.value || undefined;
 
-      console.warn(`skipping creation of account in debug process`);
       const added = await w3n.signUp.addUser(address.value, token);
       if (added) {
         setUserId(address.value);
@@ -64,6 +67,7 @@
         duration: 0,
       });
       console.error(err);
+      await returnToPasswordStep();
     }
   }
 
@@ -88,6 +92,7 @@
         content: t('err.singup_general_err'),
         duration: 0,
       });
+      return returnToPasswordStep();
     });
   });
 </script>

@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script setup lang="ts">
-  import { inject, onMounted, ref } from 'vue';
+  import { inject, onBeforeUnmount, onMounted, ref } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { NOTIFICATIONS_KEY } from '@v1nt1248/3nclient-lib/plugins';
   import { Ui3nButton, Ui3nInput, Ui3nRipple as vUi3nRipple, Ui3nIcon } from '@v1nt1248/3nclient-lib';
@@ -36,7 +36,12 @@
   const customTokenOrLink = ref('');
   const isProcessing = ref(false);
 
+  // only the latest check may switch the step: older responses can arrive later
+  let latestCheckId = 0;
+  let customLinkCheckTimer: ReturnType<typeof setTimeout> | undefined;
+
   async function selectProvider(key: 'silver' | 'gold' | 'platinum') {
+    cancelScheduledCustomLinkCheck();
     try {
       isProcessing.value = true;
       const selectedToken = tokens[key].value;
@@ -47,19 +52,35 @@
         const urlToGetToken = tokens[key].url;
         await w3n.provider.openInExternal(urlToGetToken);
       }
+    } catch (err) {
+      console.error(err);
+      $createNotice({
+        type: 'error',
+        content: t('signup.choice.err.general'),
+      });
     } finally {
       isProcessing.value = false;
     }
   }
 
   async function checkSignupParamsAndSwitchIfServerGivesDomains(signupLink: string, popErr = true) {
+    const checkId = ++latestCheckId;
     const params = parse3NWebURL(signupLink);
     if (!params) {
+      if (popErr) {
+        $createNotice({
+          type: 'error',
+          content: t('signup.choice.err.general'),
+        });
+      }
       return;
     }
 
     const { token, isStandardService } = params;
     const { domains, errMsgLabel } = await getDomainsFor(params);
+    if (checkId !== latestCheckId) {
+      return;
+    }
 
     if (domains) {
       const domainToChoose = domains[0];
@@ -98,14 +119,45 @@
     // w3n.provider.openInExternal(`https://psafe.ly/app-acc-help`);
   }
 
-  async function applyCustomLinkOrToken(linkOrToken: string) {
-    if (parse3NWebURL(linkOrToken)) {
-      await checkSignupParamsAndSwitchIfServerGivesDomains(linkOrToken, false);
-    } else {
-      const signupLink = `${stdSignupLink}${linkOrToken}`;
-      await checkSignupParamsAndSwitchIfServerGivesDomains(signupLink, false);
+  function cancelScheduledCustomLinkCheck() {
+    if (customLinkCheckTimer !== undefined) {
+      clearTimeout(customLinkCheckTimer);
+      customLinkCheckTimer = undefined;
     }
   }
+
+  async function applyCustomLinkOrToken(rawLinkOrToken: string, popErr: boolean) {
+    const linkOrToken = rawLinkOrToken.trim();
+    if (!linkOrToken) {
+      return;
+    }
+    const signupLink = parse3NWebURL(linkOrToken) ? linkOrToken : `${stdSignupLink}${linkOrToken}`;
+    try {
+      await checkSignupParamsAndSwitchIfServerGivesDomains(signupLink, popErr);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // checks while typing are debounced and silent; Enter checks immediately and reports errors
+  function onCustomLinkInput(value: string) {
+    cancelScheduledCustomLinkCheck();
+    customLinkCheckTimer = setTimeout(() => {
+      customLinkCheckTimer = undefined;
+      applyCustomLinkOrToken(value, false);
+    }, 400);
+  }
+
+  function onCustomLinkEnter() {
+    cancelScheduledCustomLinkCheck();
+    applyCustomLinkOrToken(customTokenOrLink.value, true);
+  }
+
+  onBeforeUnmount(() => {
+    cancelScheduledCustomLinkCheck();
+    // invalidate checks in flight, so that they don't switch step after leaving
+    latestCheckId += 1;
+  });
 
   onMounted(() => {
     emits('change:step-title', { title: t(`signup.provider.stepTitle`) });
@@ -148,8 +200,8 @@
           :disabled="isProcessing"
           :placeholder="t('signup.provider.custom_link.input_placeholder')"
           :class="$style.tokenInput"
-          @update:model-value="applyCustomLinkOrToken"
-          @keyup.enter="applyCustomLinkOrToken(customTokenOrLink)"
+          @update:model-value="onCustomLinkInput"
+          @keyup.enter="onCustomLinkEnter"
         >
           <template #append-icon>
             <ui3n-icon icon="link-variant" />
