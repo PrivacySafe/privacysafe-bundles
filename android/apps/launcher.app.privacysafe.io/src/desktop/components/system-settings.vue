@@ -21,6 +21,7 @@
   import { useSettings } from '@/common/composables/useSettings';
   import CustomScrollBar from '@/common/components/custom-scroll-bar.vue';
   import { AvailableLanguage } from '@/common/types';
+  import NetworkSettings from '@/common/components/network-settings.vue';
 
   const emits = defineEmits<{
     (ev: 'close'): void;
@@ -257,6 +258,9 @@
             </div>
           </div>
         </div>
+
+        <!-- Network section-->
+        <network-settings :is-mobile="false" />
 
         <!-- Data section/block -->
         <div :class="$style.block">

@@ -8,6 +8,7 @@
       fontSize?: number;
     }>(),
     {
+      tags: () => [],
       fontSize: 12,
     },
   );

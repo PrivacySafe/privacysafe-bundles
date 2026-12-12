@@ -8,7 +8,7 @@
  You should have received a copy of the GNU General Public License along with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 import type { ThemeId } from '@v1nt1248/3nclient-lib/plugins';
-import type { AvailableLanguage } from '@/common/types';
+import type { AvailableLanguage, AvailableNetworks } from '@/common/types';
 
 export const AVAILABLE_THEMES: Record<ThemeId, { label: string }> = {
   dark: {
@@ -35,3 +35,9 @@ export const APP_USER_DEFAULT_MENU = [
   { key: 'add', label_key: 'app.user_menu.add' },
   { key: 'exit', label_key: 'app.user_menu.exit' },
 ];
+
+export const AVAILABLE_NETWORKS: Record<AvailableNetworks, { value: AvailableNetworks; label: string }> = {
+  none: { value: 'none', label: 'settings.network.no_proxy' },
+  socks5: { value: 'socks5', label: 'settings.network.socks5_proxy' },
+  tor: { value: 'tor', label: 'settings.network.tor_proxy' },
+};
