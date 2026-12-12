@@ -42,9 +42,13 @@ export const useAppStore = defineStore('app', () => {
     commonAppConfs.stopWatching();
   }
 
-  async function updateSettings(appConfig: Partial<SettingsJSON>): Promise<SettingsJSON> {
+  async function updateSettings(appConfig: Partial<SettingsJSON>) {
     const config = await makeAppConfigsInternal();
-    return config.update(appConfig);
+    const updatedAppConfig = {
+      ...(await config.getAll()),
+      ...appConfig,
+    };
+    await config.saveSettingsFile(updatedAppConfig);
   }
 
   return {

@@ -16,23 +16,21 @@
 */
 
 export function makeRuntimeException<T extends web3n.RuntimeException>(
-  type: NonNullable<T['type']>,
-  params: Partial<T>,
-  flags: Partial<T>,
+	type: NonNullable<T['type']>, params: Partial<T>, flags: Partial<T>
 ): T {
-  const exc = {
-    runtimeException: true,
-    type,
-  } as T;
-  for (const [field, val] of Object.entries(params)) {
-    if (val !== undefined) {
-      exc[field as keyof T] = val;
-    }
-  }
-  for (const [field, val] of Object.entries(flags)) {
-    if (val === true) {
-      exc[field as keyof T] = val;
-    }
-  }
-  return exc as T;
+	const exc = {
+		runtimeException: true,
+		type,
+	} as T;
+	for (const [field, val] of Object.entries(params)) {
+		if (val !== undefined) {
+			exc[field as keyof T] = val;
+		}
+	}
+	for (const [field, val] of Object.entries(flags)) {
+		if (val === true) {
+			exc[field as keyof T] = val;
+		}
+	}
+	return exc as T;
 }
