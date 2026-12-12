@@ -42,7 +42,7 @@ declare namespace web3n.system.networks {
 		/**
 		 * Sets or removes current proxy.
 		 * Setting proxy will test proxy setup, and throw if test fails.
-		 * @param opts 
+		 * @param opts
 		 */
 		setCurrentProxy: (opts: ProxiesForDnsAndIP|undefined) => Promise<void>;
 
@@ -61,7 +61,7 @@ declare namespace web3n.system.networks {
 		/**
 		 * This tests connectivity with given Tor settings, or connectivity of current setup, returning true if test is
 		 * fine, and false, if test fails.
-		 * @param opts 
+		 * @param opts
 		 */
 		testConnection: (opts?: TorProxySetup) => Promise<boolean>;
 

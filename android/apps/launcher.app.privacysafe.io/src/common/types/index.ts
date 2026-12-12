@@ -73,6 +73,8 @@ export interface AppConfig {
   systemFoldersDisplaying?: boolean;
   allowShowingDevtool?: boolean;
   customLogo?: string;
+  socks5?: Socks5Config;
+  tor?: TorConfig;
 }
 
 export type ConnectivityStatus = 'offline' | 'online';
@@ -89,3 +91,39 @@ export interface AppEventData {
   appId: string | null;
   version: string;
 }
+
+export type ProxyType = 'socks5' | 'tor';
+export type AvailableNetworks = 'none' | ProxyType;
+
+export interface ActivateResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface ProxyForm {
+  type: ProxyType;
+  hostname: string;
+  port: number | null;
+  onActivate?: (payload: Omit<ProxyForm, 'onActivate'>) => Promise<ActivateResult>;
+}
+
+export interface Socks5Config {
+  hostname: string;
+  port: number;
+}
+
+export interface TorConfig {
+  port: number;
+}
+
+export interface SavedProxies {
+  socks5?: Socks5Config;
+  tor?: TorConfig;
+}
+
+export type ActiveProxy =
+  | { type: 'none' }
+  | { type: 'socks5'; hostname: string; port: number }
+  | { type: 'tor'; port: number | undefined };
+
+export type ConnectionStatus = 'unknown' | 'checking' | 'ok' | 'fail';
