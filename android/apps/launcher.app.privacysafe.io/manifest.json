@@ -1,7 +1,7 @@
 {
   "name": "Dashboard",
   "appDomain": "launcher.app.privacysafe.io",
-  "version": "0.11.50",
+  "version": "0.11.49",
   "icon": "logo.png",
   "description": "Dashboard/Launcher manages and launches your apps.",
 
@@ -45,8 +45,7 @@
           "monitor": "all",
           "logout": true,
           "otherOpenUsers": "all",
-          "userLogin": "all",
-          "networks": "all"
+          "userLogin": "all"
         }
       },
       "windowOpts": {
@@ -121,8 +120,7 @@
           "monitor": "all",
           "logout": true,
           "otherOpenUsers": "all",
-          "userLogin": "all",
-          "networks": "all"
+          "userLogin": "all"
         }
       }
     }
