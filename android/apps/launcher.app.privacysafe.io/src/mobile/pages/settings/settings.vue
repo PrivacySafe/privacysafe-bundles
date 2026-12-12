@@ -20,7 +20,6 @@
   import { useSettings } from '@/common/composables/useSettings';
   import CustomScrollBar from '@/common/components/custom-scroll-bar.vue';
   import { AvailableLanguage } from '@/common/types';
-  import NetworkSettings from '@/common/components/network-settings.vue';
 
   const {
     t,
@@ -272,9 +271,6 @@
           </div>
         </div>
       </div>
-
-      <!-- Network section-->
-      <network-settings :is-mobile="true" />
 
       <!-- Data section/block -->
       <div :class="$style.block">
