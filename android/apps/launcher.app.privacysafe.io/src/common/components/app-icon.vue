@@ -16,38 +16,38 @@
 -->
 
 <script lang="ts" setup>
-import { Ui3nIcon } from '@v1nt1248/3nclient-lib';
-import { computed, ref, watch } from 'vue';
+  import { Ui3nIcon } from '@v1nt1248/3nclient-lib';
+  import { computed, ref, watch } from 'vue';
 
-const props = defineProps<{
-  iconBytes?: Uint8Array;
-  iconUrl?: string;
-  size?: string;
-}>();
+  const props = defineProps<{
+    iconBytes?: Uint8Array;
+    iconUrl?: string;
+    size?: string;
+  }>();
 
-/**
- * Object URL made here from iconBytes. Each one is revoked when the bytes
- * change or the component unmounts; a URL given in iconUrl is not ours to revoke.
- */
-const urlFromBytes = ref<string>();
+  /**
+   * Object URL made here from iconBytes. Each one is revoked when the bytes
+   * change or the component unmounts; a URL given in iconUrl is not ours to revoke.
+   */
+  const urlFromBytes = ref<string>();
 
-watch(
-  () => props.iconBytes,
-  (iconBytes, _, onCleanup) => {
-    if (!iconBytes) {
-      urlFromBytes.value = undefined;
-      return;
-    }
-    const blobUrl = window.URL.createObjectURL(new Blob([iconBytes as BlobPart], { type: 'image/png' }));
-    urlFromBytes.value = blobUrl;
-    onCleanup(() => window.URL.revokeObjectURL(blobUrl));
-  },
-  { immediate: true },
-);
+  watch(
+    () => props.iconBytes,
+    (iconBytes, _, onCleanup) => {
+      if (!iconBytes) {
+        urlFromBytes.value = undefined;
+        return;
+      }
+      const blobUrl = window.URL.createObjectURL(new Blob([iconBytes as BlobPart], { type: 'image/png' }));
+      urlFromBytes.value = blobUrl;
+      onCleanup(() => window.URL.revokeObjectURL(blobUrl));
+    },
+    { immediate: true },
+  );
 
-const url = computed(() => urlFromBytes.value ?? props.iconUrl);
+  const url = computed(() => urlFromBytes.value ?? props.iconUrl);
 
-const iconSize = computed(() => props.size || '32');
+  const iconSize = computed(() => props.size || '32');
 </script>
 
 <template>
@@ -58,7 +58,7 @@ const iconSize = computed(() => props.size || '32');
       alt="icon"
       :width="iconSize"
       :height="iconSize"
-    >
+    />
 
     <ui3n-icon
       v-else
@@ -71,10 +71,10 @@ const iconSize = computed(() => props.size || '32');
 </template>
 
 <style lang="scss" module>
-.iconWrapper {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
+  .iconWrapper {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
 </style>

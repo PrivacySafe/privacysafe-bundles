@@ -147,24 +147,36 @@ export function useAppPage() {
     }),
   );
 
+  function onAppUpdateStalled({ appId }: GlobalEvents['app:update-stalled']): void {
+    const appName = applicationsInSystem.value.find(app => app.appId === appId)?.name || appId;
+    $createNotice({
+      content: t('update_check.messages.error.download_stalled', { appName }),
+      type: 'error',
+    });
+  }
+
+  $emitter.on('app:update-stalled', onAppUpdateStalled);
+
   function quitAndInstall() {
     w3n.system!.platform!.downloader?.quitAndInstall();
   }
 
   function triggerOnStart(): void {
     // trigger, but don't wait here
-    fetchCachedInfo().then(async () => {
-      if (await isFirstTimeOpened()) {
-        // setup autologin on this first run, while intial apps installation process
-        await updateAppsAndLaunchersInfo();
-        await installBundledAppsIntoNewSystem();
-      } else {
-        await updateAppsAndLaunchersInfo();
-      }
-      if (connectivityStatus.value === 'online') {
-        await checkAndInstallAllUpdates();
-      }
-    }).catch(err => log.error('Start-up check of apps and updates failed', err));
+    fetchCachedInfo()
+      .then(async () => {
+        if (await isFirstTimeOpened()) {
+          // setup autologin on this first run, while intial apps installation process
+          await updateAppsAndLaunchersInfo();
+          await installBundledAppsIntoNewSystem();
+        } else {
+          await updateAppsAndLaunchersInfo();
+        }
+        if (connectivityStatus.value === 'online') {
+          await checkAndInstallAllUpdates();
+        }
+      })
+      .catch(err => log.error('Start-up check of apps and updates failed', err));
   }
 
   async function addAppFromFile() {
@@ -172,9 +184,14 @@ export function useAppPage() {
     if (!openFileDialog) {
       return;
     }
-    const filesWithApps = await openFileDialog(t('dialog.add-app-file.title'), t('dialog.add-app-file.btn'), true, {
-      filters: [{ name: '', extensions: ['3nw', '3nweb', 'zip'] }],
-    });
+    const filesWithApps = await openFileDialog(
+      t('dialog.add-app-file.title'),
+      t('dialog.add-app-file.btn'),
+      true,
+      {
+        filters: [{ name: '', extensions: ['3nw', '3nweb', 'zip'] }],
+      },
+    );
     if (!filesWithApps) {
       return;
     }
@@ -203,6 +220,7 @@ export function useAppPage() {
   }
 
   function doBeforeUnmount() {
+    $emitter.off('app:update-stalled', onAppUpdateStalled);
     appStore.stopWatching();
   }
 

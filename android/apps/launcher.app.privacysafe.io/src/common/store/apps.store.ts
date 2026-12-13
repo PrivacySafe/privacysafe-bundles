@@ -18,7 +18,8 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import { makeProcessesPlace } from './apps/processes';
 import { AppInfo, ChannelVersion } from '@/common/types';
-import { downloadApp, installApp } from './apps/app-operations';
+import { downloadApp, installApp, isDownloadStalledError } from './apps/app-operations';
+import { runWithConcurrency } from '@/common/utils/concurrency';
 import { SingleProc, makeSyncedFunc } from '@v1nt1248/3nclient-lib/utils';
 import { makeRestartInfoPlace } from './apps/restart-info';
 import { makeAppsAndLaunchersInfoPlace } from './apps/apps-and-launchers-info';
@@ -30,6 +31,13 @@ import { observerToGeneratorPipe } from '../utils/observer-utils';
 import { makeLogger } from '@/common/utils/logger';
 
 const log = makeLogger('AppsStore');
+
+/**
+ * Number of apps checked for updates at the same time. A check of one app is
+ * a chain of requests, each of which may wait seconds for the app's server to
+ * be located (platform-issues N48), so checking apps one by one adds it all up.
+ */
+const UPDATE_CHECKS_IN_PARALLEL = 4;
 
 function canUpdateBundle(current: BundleVersions, latestAvailable: BundleVersions): boolean {
   const platDiff = compareSemVer(current.platform, latestAvailable.platform);
@@ -60,11 +68,14 @@ function bundleNumFromVersion(v: string): number {
 }
 
 export const useAppsStore = defineStore('apps', () => {
-  const initialSetup = ref<{
-    total: number;
-    installed: number;
-    inProgressAppId?: string;
-  } | undefined>(undefined);
+  const initialSetup = ref<
+    | {
+        total: number;
+        installed: number;
+        inProgressAppId?: string;
+      }
+    | undefined
+  >(undefined);
 
   const confs = makeConfs();
   const { processes, delProcess, upsertProcess, emitEvent } = makeProcessesPlace();
@@ -233,33 +244,34 @@ export const useAppsStore = defineStore('apps', () => {
     }
   }
 
-  const downloadAndInstallApp = debouncedFnCall(async function downloadAndInstallApp(
-    app: AppInfo,
-    version: string,
-  ): Promise<PostInstallState | undefined> {
-    try {
-      // The given app object may be a stale snapshot (auto-update takes one at
-      // its start), so the store's current record and the platform are asked.
-      const current = applicationsInSystem.value.find(a => a.appId === app.appId)?.versions.current;
-      if (current && compareSemVer(current, version) >= 0) {
-        log.info(`App ${app.appId} is already at version ${current}, not installing ${version}`);
-        return;
+  const downloadAndInstallApp = debouncedFnCall(
+    async function downloadAndInstallApp(app: AppInfo, version: string): Promise<PostInstallState | undefined> {
+      try {
+        // The given app object may be a stale snapshot (auto-update takes one at
+        // its start), so the store's current record and the platform are asked.
+        const current = applicationsInSystem.value.find(a => a.appId === app.appId)?.versions.current;
+        if (current && compareSemVer(current, version) >= 0) {
+          log.info(`App ${app.appId} is already at version ${current}, not installing ${version}`);
+          return;
+        }
+        // Downloading a version that is already in packs ends, on the platform,
+        // in a failed move into complete/ that is never reported (platform-issues N38).
+        const packs = await w3n.system.apps!.installer!.listAppPacks(app.appId).catch(() => app.versions.packs);
+        if (!packs?.includes(version)) {
+          await downloadApp(app.appId, version, delProcess, upsertProcess);
+        }
+        return await installApp(app.appId, version, delProcess, upsertProcess, () =>
+          markVersionInstalled(app.appId, version),
+        );
+      } catch (err) {
+        log.error(`Failed to download and install app ${app.appId} version ${version}`, err);
+        if (isDownloadStalledError(err)) {
+          emitEvent({ 'app:update-stalled': { appId: app.appId, version } });
+        }
       }
-      // Downloading a version that is already in packs ends, on the platform,
-      // in a failed move into complete/ that is never reported (platform-issues N38).
-      const packs = await w3n.system
-        .apps!.installer!.listAppPacks(app.appId)
-        .catch(() => app.versions.packs);
-      if (!packs?.includes(version)) {
-        await downloadApp(app.appId, version, delProcess, upsertProcess);
-      }
-      return await installApp(app.appId, version, delProcess, upsertProcess, () =>
-        markVersionInstalled(app.appId, version),
-      );
-    } catch (err) {
-      log.error(`Failed to download and install app ${app.appId} version ${version}`, err);
-    }
-  }, (app: AppInfo) => app.appId);
+    },
+    (app: AppInfo) => app.appId,
+  );
 
   async function unpackBundledApp(appId: string): Promise<void> {
     upsertProcess(appId, {
@@ -328,10 +340,23 @@ export const useAppsStore = defineStore('apps', () => {
     forceInfoDownload = false,
   ): Promise<void> {
     const installedApps = applicationsInSystem.value.filter(({ versions: { current } }) => !!current);
-    for (const app of installedApps) {
-      await checkAppUpdates(app, forceInfoDownload);
+    const start = Date.now();
+    const appDurations: string[] = [];
+    try {
+      await runWithConcurrency(installedApps, UPDATE_CHECKS_IN_PARALLEL, async app => {
+        const appStart = Date.now();
+        try {
+          await checkAppUpdates(app, forceInfoDownload);
+        } finally {
+          appDurations.push(`${app.appId} ${Date.now() - appStart} ms`);
+        }
+      });
+      await checkPlatformUpdates(forceInfoDownload);
+    } finally {
+      log.info(
+        `Check for updates${forceInfoDownload ? ' (forced)' : ''} of ${installedApps.length} apps took ${Date.now() - start} ms: ${appDurations.join(', ')}`,
+      );
     }
-    await checkPlatformUpdates(forceInfoDownload);
   });
 
   async function checkAndInstallAllUpdates(applyUpdates?: boolean): Promise<void> {

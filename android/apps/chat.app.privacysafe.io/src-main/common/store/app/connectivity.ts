@@ -17,10 +17,11 @@ this program. If not, see <http://www.gnu.org/licenses/>.
 // One state per window, held by the app store and shared by everything in it
 // that shows or acts on the connection.
 //
-// It used to be isOnline() read once a minute, which only says the device has
-// a network: the window said "online" while the mail server was out of reach
-// and nothing could be sent, received or synchronized. Now it is the platform's
-// connectivity events plus what the background component learns from its own
+// Driven by the events of the platform's connectivity watch alone: the window
+// used to ask isOnline(), which only says the device has a network, and said
+// "online" while the mail server was out of reach and nothing could be sent,
+// received or synchronized. The events carry both the network and the inbox
+// socket's pings, and the background component adds the outcome of its own
 // probe of the server; see src-main/common/utils/connectivity-status.ts.
 import { computed, ref } from 'vue';
 import { makeLogger } from '@shared/logger';
@@ -52,7 +53,7 @@ export function useConnectivityStatus() {
 
   let stopWatch: (() => void) | undefined;
 
-  async function initialize() {
+  function initialize() {
     if (stopWatch) {
       return;
     }
@@ -61,7 +62,6 @@ export function useConnectivityStatus() {
       return;
     }
 
-    // Subscribed before the first read, so that nothing falls in between.
     stopWatch = connectivity.watch({
       next: event => {
         isNetworkKnown.value = true;
@@ -69,17 +69,6 @@ export function useConnectivityStatus() {
       },
       error: err => log.error('Error while watching the connectivity', err),
     });
-
-    try {
-      const assessment = await connectivity.isOnline();
-      // An event may have come first, and it is the fresher reading.
-      if (!isNetworkKnown.value) {
-        isNetworkKnown.value = true;
-        state.value = { ...state.value, network: assessment.startsWith('online') };
-      }
-    } catch (err) {
-      log.error('Failed to read whether the device is online', err);
-    }
   }
 
   /**

@@ -21,11 +21,11 @@ minimumReleaseAgeExclude:
   - '@vue/shared@3.5.45'
   - vite@8.3.6
   - vue@3.5.45
-  - '@intlify/core-base@11.4.23'
-  - '@intlify/devtools-types@11.4.23'
-  - '@intlify/message-compiler@11.4.23'
-  - '@intlify/shared@11.4.23'
-  - vue-i18n@11.4.23
+  - '@intlify/core-base@11.4.23 || 11.5.0'
+  - '@intlify/devtools-types@11.4.23 || 11.5.0'
+  - '@intlify/message-compiler@11.4.23 || 11.5.0'
+  - '@intlify/shared@11.4.23 || 11.5.0'
+  - vue-i18n@11.4.23 || 11.5.0
   - '@typescript-eslint/eslint-plugin@8.74.0'
   - '@typescript-eslint/parser@8.74.0'
   - '@typescript-eslint/project-service@8.74.0'

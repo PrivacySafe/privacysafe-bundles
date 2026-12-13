@@ -14,13 +14,11 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
-// What the status line calls online. The platform's isOnline only says that
-// the device has a network - it is net.isOnline(), read every 30s - and the
-// app said "online" on it while the server was out of reach and nothing could
-// be sent, received or synchronized. Online here means the user's mail server
+// What the status line calls online. Online here means the user's mail server
 // can be reached, which the platform tells through the events of its inbox
-// socket, and the background component through the outcome of its own probe
-// of the server (src-deno/utils/check-server-reachability.ts).
+// socket, and the background component through the outcome of its own probe of
+// the server (src-deno/utils/check-server-reachability.ts). The device's own
+// network comes from the same events' isOnline, not from a separate reading.
 //
 // The inbox socket, not the storage one: this app keeps its databases in the
 // local file system and synchronizes them between devices with phantom
@@ -38,7 +36,7 @@ const INBOX_SERVICE = 'inbox';
 export type { ServerReachability };
 
 export interface ConnectivityState {
-  /** The device has a network, as the platform's isOnline reports it. */
+  /** The device has a network, as the connectivity events' isOnline reports it. */
   network: boolean;
   /** The latest evidence about the inbox server; 'unknown' until there is any. */
   server: ServerReachability;
@@ -49,8 +47,8 @@ export interface ConnectivityState {
  *
  * Only events of the inbox socket say anything about the server. Those of the
  * storage socket concern another service, and the periodic ticks carry no
- * socket event at all, so both leave the server as it was. A skipped heartbeat
- * is read as a break.
+ * socket event at all, so both leave the server as it was. A 'ping' (or a
+ * 'connected') means the server is up; a 'disconnected' is read as a break.
  */
 export function nextConnectivityState(
   prev: ConnectivityState,
@@ -63,11 +61,10 @@ export function nextConnectivityState(
   }
 
   switch (wsEvent.type) {
+    case 'ping':
     case 'connected':
-    case 'heartbeat':
       return { network, server: 'up' };
     case 'disconnected':
-    case 'heartbeat-skip':
       return { network, server: 'down' };
     default:
       return { network, server: prev.server };

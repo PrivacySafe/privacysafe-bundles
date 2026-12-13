@@ -32,6 +32,11 @@ declare const w3n: web3n.testing.CommonW3N;
  */
 const STRESS_USER_PREFIX = 'test_user_';
 
+/**
+ * Must match the template of the users in stress-test/test-setup-probe.json.
+ */
+const PROBE_USER_PREFIX = 'probe_user_';
+
 const { promise, reject, resolve } = defer<void>();
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 (window as any).preTestProc = promise;
@@ -66,6 +71,19 @@ async function isAsmailStressRun(): Promise<boolean> {
   }
 }
 
+/**
+ * Tells a run of the ASMail server probe (stress-test/asmail-server-probe.ts),
+ * the same way a stress run is told: by the name of this window's test user.
+ */
+async function isAsmailServerProbeRun(): Promise<boolean> {
+  try {
+    const { userId } = await w3n.testStand.staticTestInfo();
+    return (typeof userId === 'string') && userId.startsWith(PROBE_USER_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
 function startTestSuite(): void {
   // The inbox first: see removeInboxLeftoversOfEarlierRuns for why, and why it
   // has to happen before initializeServices() starts the background component.
@@ -94,6 +112,13 @@ async function start(): Promise<void> {
     const { userNum } = await w3n.testStand.staticTestInfo();
     const { runAsmailStress } = await import('../../stress-test/asmail-stress');
     await runAsmailStress(userNum);
+    return;
+  }
+  if (await isAsmailServerProbeRun()) {
+    // as in a stress run, preTestProc stays pending, and the probe ends the run
+    const { userNum } = await w3n.testStand.staticTestInfo();
+    const { runAsmailServerProbe } = await import('../../stress-test/asmail-server-probe');
+    await runAsmailServerProbe(userNum);
     return;
   }
   startTestSuite();

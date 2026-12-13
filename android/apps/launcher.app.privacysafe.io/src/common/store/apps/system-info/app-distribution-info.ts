@@ -122,7 +122,7 @@ export function makeAppDistInfo() {
     }
     const downloader = w3n.system?.platform?.downloader;
     if (!downloader) {
-      return cachedInfo
+      return cachedInfo;
     }
     return procSync
       .startOrChain(UPDATE_INFO_FILE, async () => {
@@ -153,14 +153,25 @@ async function downloadAppData(appId: string): Promise<CachedAppDistributionInfo
   const { channels, main } = await downloader.getAppChannels(appId);
   data.channels = channels;
   data.mainChannel = main;
-  for (const channel of Object.keys(channels)) {
-    try {
-      const version = await downloader.getLatestAppVersion(appId, channel);
+  // Channels are asked at the same time: every request starts with locating
+  // the app's server, and that alone may take seconds (platform-issues N48).
+  const channelNames = Object.keys(channels);
+  const latestVersions = await Promise.all(
+    channelNames.map(async channel => {
+      try {
+        return await downloader.getLatestAppVersion(appId, channel);
+      } catch (err) {
+        log.info(`Fail to get latest version of app ${appId} in channel ${channel}`, err);
+        return undefined;
+      }
+    }),
+  );
+  channelNames.forEach((channel, i) => {
+    const version = latestVersions[i];
+    if (version !== undefined) {
       data.versions[channel] = version;
-    } catch (err) {
-      log.info(`Fail to get latest version of app ${appId} in channel ${channel}`, err);
     }
-  }
+  });
   return data;
 }
 
