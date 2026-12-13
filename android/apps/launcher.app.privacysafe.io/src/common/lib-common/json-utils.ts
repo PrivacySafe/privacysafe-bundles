@@ -101,7 +101,7 @@ export function deepEqual(a: any, b: any): boolean {
     if (keys.length !== Object.keys(b).length) {
       return false;
     }
-    // eslint-disable-next-line @typescript-eslint/prefer-for-of
+
     for (let i = 0; i < keys.length; i += 1) {
       const key = keys[i];
       if (!deepEqual(a[key], b[key])) {
@@ -147,7 +147,6 @@ export function applyChangesToJSON<T>(json: T, changes: Partial<T>): void {
   for (const f of Object.keys(changes)) {
     const newValue = changes[f as keyof T];
     if (newValue === undefined) {
-      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
       delete json[f as keyof T];
     } else {
       json[f as keyof T] = newValue as any;

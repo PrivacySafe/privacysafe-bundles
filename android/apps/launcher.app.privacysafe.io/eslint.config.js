@@ -3,7 +3,7 @@ import tsEslint from 'typescript-eslint';
 import tsParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 import pluginVue from 'eslint-plugin-vue';
-import pluginPrettier from 'eslint-plugin-prettier';
+import eslintPluginPrettierRecommended from 'eslint-plugin-prettier/recommended';
 import globals from 'globals';
 
 export default [
@@ -25,9 +25,6 @@ export default [
   ...tsEslint.configs['recommended'],
   {
     files: ['**/*.{js,ts,jsx,tsx}'],
-    plugins: {
-      prettier: pluginPrettier,
-    },
     languageOptions: {
       parser: tsParser,
       parserOptions: {
@@ -94,9 +91,6 @@ export default [
   ...pluginVue.configs['flat/recommended'],
   {
     files: ['*.vue', '**/*.vue'],
-    plugins: {
-      prettier: pluginPrettier,
-    },
     languageOptions: {
       parser: vueParser,
       parserOptions: {
@@ -150,6 +144,15 @@ export default [
         ...globals.browser,
         ...globals.node,
       },
+    },
+  },
+
+  eslintPluginPrettierRecommended,
+
+  {
+    files: ['**/*.{js,ts,jsx,tsx,vue}'],
+    rules: {
+      curly: ['error', 'all'],
     },
   },
 ];

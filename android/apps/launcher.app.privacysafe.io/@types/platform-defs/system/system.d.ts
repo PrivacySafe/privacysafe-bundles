@@ -19,56 +19,55 @@
 /// <reference path="./apps.d.ts" />
 /// <reference path="./platform.d.ts" />
 /// <reference path="./monitor.d.ts" />
+/// <reference path="./networks.d.ts" />
 
 declare namespace web3n.system {
+  interface W3N extends web3n.caps.W3N {
+    /**
+     * system object/namespace is used for capabilities/utilities that change
+     * user's system, e.g. installing apps, updating apps and platform.
+     * This object depends on platform's vendor choices, and will be mostly
+     * used by platform's vendor own bundled apps.
+     */
+    system?: SysUtils;
+  }
 
-	interface W3N extends web3n.caps.W3N {
-		/**
-		 * system object/namespace is used for capabilities/utilities that change
-		 * user's system, e.g. installing apps, updating apps and platform.
-		 * This object depends on platform's vendor choices, and will be mostly
-		 * used by platform's vendor own bundled apps.
-		 */
-		system?: SysUtils;
-	}
+  interface SysUtils {
+    logout?: () => Promise<void>;
+    closeCurrentUserApps?: () => Promise<void>;
+    exitPlatform?: () => Promise<void>;
 
-	interface SysUtils {
+    apps?: apps.Apps;
 
-		logout?: () => Promise<void>;
-		closeCurrentUserApps?: () => Promise<void>;
-		exitPlatform?: () => Promise<void>;
+    platform?: platform.Platform;
 
-		apps?: apps.Apps;
+    monitor?: monitor.SystemMonitor;
 
-		platform?: platform.Platform;
+    otherOpenUsers?: OtherOpenUsers;
 
-		monitor?: monitor.SystemMonitor;
+    userLogin?: UserLoginSettings;
 
-		otherOpenUsers?: OtherOpenUsers;
+    autoStartup?: AutoStartupSettings;
 
-		userLogin?: UserLoginSettings;
+    networks?: networks.Networks;
+  }
 
-		autoStartup?: AutoStartupSettings;
+  interface OtherOpenUsers {
+    openLogin: () => Promise<void>;
+    list: () => Promise<string[] | undefined>;
+    openDashboardOf: (userId: string) => Promise<void>;
+  }
 
-	}
+  interface UserLoginSettings {
+    isAutoLoginSet: () => Promise<boolean>;
+    removeAutoLogin: () => Promise<void>;
+    setAutoLogin: (password: string, progressCB: startup.ProgressCB) => Promise<void>;
+    isAutoLoginAvailable: () => Promise<boolean>;
+  }
 
-	interface OtherOpenUsers {
-		openLogin: () => Promise<void>;
-		list: () => Promise<string[]|undefined>;
-		openDashboardOf: (userId: string) => Promise<void>;
-	}
-
-	interface UserLoginSettings {
-		isAutoLoginSet: () => Promise<boolean>;
-		removeAutoLogin: () => Promise<void>;
-		setAutoLogin: (password: string, progressCB: startup.ProgressCB) => Promise<void>;
-		isAutoLoginAvailable: () => Promise<boolean>;
-	}
-
-	interface AutoStartupSettings {
-		isAutoStartupAvailable: () => Promise<boolean>;
-		isAutoStartupSet: () => Promise<boolean>;
-		setAutoStartup: (enable: boolean) => Promise<void>;
-	}
-
+  interface AutoStartupSettings {
+    isAutoStartupAvailable: () => Promise<boolean>;
+    isAutoStartupSet: () => Promise<boolean>;
+    setAutoStartup: (enable: boolean) => Promise<void>;
+  }
 }
