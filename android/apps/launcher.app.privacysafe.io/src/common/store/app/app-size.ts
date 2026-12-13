@@ -15,7 +15,7 @@ You should have received a copy of the GNU General Public License along with
 this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-import { ref, shallowRef, watch } from 'vue';
+import { ref, shallowRef, watch } from "vue";
 
 export interface AppWindowSize {
   width: number;
@@ -23,6 +23,7 @@ export interface AppWindowSize {
 }
 
 export function makeAppSize() {
+
   const appElement = shallowRef<HTMLElement>();
 
   const appWindowSize = ref<AppWindowSize>({
@@ -67,6 +68,6 @@ export function makeAppSize() {
   return {
     appElement,
 
-    stopWatching,
+    stopWatching
   };
 }

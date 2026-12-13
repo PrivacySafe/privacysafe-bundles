@@ -13,12 +13,7 @@ import { SingleProc } from '@v1nt1248/3nclient-lib/utils';
 
 export interface AppConfigsInternal {
   getAll: () => Promise<SettingsJSON>;
-  /**
-   * Atomically (within this app process) reads current settings, applies given
-   * changes and writes the result. Keys with `undefined` value are removed.
-   * Returns settings as they were written.
-   */
-  update: (changes: Partial<SettingsJSON>) => Promise<SettingsJSON>;
+  saveSettingsFile: (data: AppConfig) => Promise<void>;
   getCurrentLanguage: () => Promise<AvailableLanguage>;
   getCurrentColorTheme: () => Promise<ThemeId>;
   getSystemFoldersDisplaying: () => Promise<boolean>;
@@ -40,8 +35,6 @@ export interface SettingsJSON {
   systemFoldersDisplaying: boolean;
   allowShowingDevtool: boolean;
   customLogo: AppConfig['customLogo'];
-  socks5?: AppConfig['socks5'];
-  tor?: AppConfig['tor'];
 }
 
 export interface AppSettings {
@@ -52,24 +45,7 @@ const resourceName = 'ui-settings';
 const resourceApp = 'launcher.app.privacysafe.io';
 const settingsPath = '/constants/settings.json';
 
-let internalConfigsPromise: Promise<AppConfigsInternal> | undefined;
-
-/**
- * Returns a single shared instance, so that all settings writes go through
- * one file handle and one processing queue.
- */
-export function makeAppConfigsInternal(): Promise<AppConfigsInternal> {
-  if (!internalConfigsPromise) {
-    internalConfigsPromise = createAppConfigsInternal().catch(err => {
-      // allow a retry on the next call
-      internalConfigsPromise = undefined;
-      throw err;
-    });
-  }
-  return internalConfigsPromise;
-}
-
-async function createAppConfigsInternal(): Promise<AppConfigsInternal> {
+export async function makeAppConfigsInternal(): Promise<AppConfigsInternal> {
   // this implicitly initializes resource, and will fail if it isn't launcher
   await w3n.shell!.getFSResource!(undefined, resourceName);
   const localStore = await w3n.storage!.getAppLocalFS!();
@@ -81,24 +57,13 @@ async function createAppConfigsInternal(): Promise<AppConfigsInternal> {
     await file.writeJSON(defaultSettings);
   }
 
-  function update(changes: Partial<SettingsJSON>): Promise<SettingsJSON> {
-    return syncProc.startOrChain(async () => {
-      const current = await file.readJSON<SettingsJSON>();
-      const next: Record<string, unknown> = { ...current };
-      for (const [key, value] of Object.entries(changes)) {
-        if (value === undefined) {
-          delete next[key];
-        } else {
-          next[key] = value;
-        }
-      }
-      await file.writeJSON(next);
-      return next as unknown as SettingsJSON;
-    });
+  async function saveSettingsFile(data: AppConfig): Promise<void> {
+    const settingsJSON = data as SettingsJSON;
+    await syncProc.startOrChain(() => file.writeJSON(settingsJSON));
   }
 
   return {
-    update,
+    saveSettingsFile,
     ...makeAppConfsReader(file),
   };
 }

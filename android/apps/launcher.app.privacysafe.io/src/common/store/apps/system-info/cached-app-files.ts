@@ -12,6 +12,7 @@ import { WeakCache } from '@/common/lib-common/weak-cache';
 import { NamedProcs } from '@v1nt1248/3nclient-lib/utils';
 
 export function makeCachedAppFiles() {
+
   const cache = new WeakCache<string, Uint8Array>();
   const procs = new NamedProcs();
 
@@ -24,7 +25,7 @@ export function makeCachedAppFiles() {
     const proc = procs.getP<Uint8Array | undefined>(key);
     if (proc) {
       // ToDo promise from NamedProcs should've been returning promise,
-      //      but, now it returns undefined, and we work around
+      //      but, now it returns undefined, and we work around 
       await proc;
       return cache.get(key);
     }
