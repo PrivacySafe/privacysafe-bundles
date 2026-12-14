@@ -29,9 +29,16 @@ export async function startAndroidActivity(
   await startAndroidActivityFn(componentEntrypointArgsType.pack({ connectorId, appDomain, entrypoint }));
 }
 
-const closeAndroidActivityFn = wrapFnOnAndroidSide('ui_closeAppActivity');
+const whenAndroidActivityInitializedFn = wrapFnOnAndroidSide('ui_whenAppActivityInitialized');
 interface ConnectorIdArgs { connectorId: string; }
 const connectorIdArgsType = ProtoType.for<ConnectorIdArgs>(pb.ConnectorIdArgs);
+
+export async function whenAndroidActivityInitialized(connectorId: string): Promise<void> {
+  await whenAndroidActivityInitializedFn(connectorIdArgsType.pack({ connectorId }));
+}
+
+const closeAndroidActivityFn = wrapFnOnAndroidSide('ui_closeAppActivity');
+interface ConnectorIdArgs { connectorId: string; }
 
 export async function closeAndroidActivity(connectorId: string): Promise<void> {
   await closeAndroidActivityFn(connectorIdArgsType.pack({ connectorId }));

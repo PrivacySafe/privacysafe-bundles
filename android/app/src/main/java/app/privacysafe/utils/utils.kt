@@ -8,8 +8,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.webkit.PermissionRequest
+import androidx.annotation.RequiresApi
 import app.privacysafe.CoreRunnerService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -166,6 +168,11 @@ interface Permission {
 
 fun Context.getActivityManager(): ActivityManager {
 	return getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+}
+
+@RequiresApi(Build.VERSION_CODES.S_V2)
+fun Context.hasVisibleTasks(): Boolean {
+	return (getActivityManager().appTasks.find { t -> t.taskInfo?.isVisible ?: false } != null)
 }
 
 fun Context.customIntentAction(action: String): String {

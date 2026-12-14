@@ -34,7 +34,6 @@ export class GUIComponent extends AppComponentBase implements GUIComponentType {
 		services: PostponedValuesFixedKeysMap<string, Service>|undefined
 	) {
 		super('web-gui', domain, entrypoint, services);
-		// caps?.setApp(this);
 		if (caps) {
 			if (caps.close) {
 				this.setCloseListener(caps.close);

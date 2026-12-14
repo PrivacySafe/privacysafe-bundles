@@ -441,7 +441,6 @@ abstract class CallsIntoJS(
 
 }
 
-@OptIn(ExperimentalSerializationApi::class)
 abstract class InjectedFn(
 	val portName: String,
 ) : CommonProtoBufs() {

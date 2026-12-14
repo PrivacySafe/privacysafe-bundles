@@ -18,8 +18,10 @@ package app.privacysafe.jsengine
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import androidx.javascriptengine.IsolateStartupParameters
 import androidx.javascriptengine.JavaScriptIsolate
 import androidx.javascriptengine.JavaScriptSandbox
@@ -51,11 +53,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.io.path.Path
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val NUM_OF_CRYPTOR_THREADS = 4
 
+@RequiresApi(Build.VERSION_CODES.S_V2)
 @SuppressLint("RequiresFeature")
 class JSRunner(
 	ctx: Context,
@@ -155,8 +160,8 @@ class JSRunner(
 		return core.coreFns.streamBytesFromAppCodeFS(connectorId, path)
 	}
 
-	fun makeAppGUIComponent(connectorId: String, appDomain: String, entrypoint: String) {
-		components.makeAppGUIComponent(connectorId, appDomain, entrypoint)
+	fun makeAppGUIComponent(connectorId: String, appDomain: String, entrypoint: String): AppGUIComponentConnector {
+		return components.makeAppGUIComponent(connectorId, appDomain, entrypoint)
 	}
 
 	fun getAppGUIComponent(connectorId: String): AppGUIComponent? {
@@ -189,7 +194,6 @@ class JSRunner(
 			null
 		} else {
 			components.makeAppGUIComponent(connectorId, appDomain, entrypoint)
-			getAppGUIComponent(connectorId)!!
 		}
 	}
 
@@ -234,6 +238,7 @@ class JSRunner(
 		private val isUIActive = AtomicBoolean(false)
 		private lateinit var closeUI: () -> Unit
 		private lateinit var focusUI: () -> Unit
+		private var whenUISet: CompletableDeferred<Unit?>? = CompletableDeferred()
 
 		fun attachGUI(gui: WebView, appResources: GetAppResource, urlHash: String?): () -> Unit {
 			val listCoreObjPath: ListCoreObjPath = { pathJSON ->
@@ -257,6 +262,12 @@ class JSRunner(
 		) {
 			closeUI = close
 			focusUI = focus
+			whenUISet?.complete(null)
+			whenUISet = null
+		}
+
+		suspend fun whenConnected() {
+			whenUISet?.await()
 		}
 
 		fun disconnect() {
@@ -276,6 +287,11 @@ class JSRunner(
 			try {
 				if (this::closeUI.isInitialized) {
 					closeUI()
+				} else {
+					whenUISet?.completeExceptionally(Exception("Is already closed"))
+					Log.d("w3n", "\ncan't close activity for $appDomain$entrypoint connectorId $connectorId as" +
+						" it is not initialized")
+
 				}
 			} catch (err: Throwable) {
 				Log.d("w3n",
@@ -287,6 +303,13 @@ class JSRunner(
 			try {
 				if (this::focusUI.isInitialized) {
 					focusUI()
+				} else {
+					Log.d("w3n", "\ncan't focus activity for $appDomain$entrypoint connectorId $connectorId as" +
+						" it is not initialized")
+					scope.launch {
+						whenConnected()
+						focusUI()
+					}
 				}
 			} catch (err: Throwable) {
 				Log.d("w3n",
@@ -397,10 +420,11 @@ class JSRunner(
 			return byIds.remove(connector.connectorId, connector)
 		}
 
-		fun makeAppGUIComponent(connectorId: String, appDomain: String, entrypoint: String) {
+		fun makeAppGUIComponent(connectorId: String, appDomain: String, entrypoint: String): AppGUIComponentConnector {
 			val ipcToCore = ensureUniqueIdAndMakeIpcToCore(connectorId)
 			val gui = AppGUIComponentConnector(appDomain, entrypoint, connectorId, ipcToCore)
 			byIds[connectorId] = gui
+			return gui
 		}
 
 	}

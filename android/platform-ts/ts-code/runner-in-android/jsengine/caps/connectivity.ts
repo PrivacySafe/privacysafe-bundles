@@ -20,45 +20,37 @@ import { wrapFnOnAndroidSide } from "../runtime-ipc-via-ports";
 import { ProtoType } from "../../../platform/lib-common/protobuf-msg";
 import { connectivity as pb } from "../../protos/connectivity.proto";
 import { ObserversSet } from "../../../platform/lib-common/observer-utils";
-import { Subscription, merge, interval, map, mergeMap } from "rxjs";
+import { Subscription, merge, interval, map, mergeMap, tap } from "rxjs";
 
 type ConnectivityCAP = web3n.connectivity.Connectivity;
 type OnlineAssesment = web3n.connectivity.OnlineAssesment;
 type ConnectivityEvent = web3n.connectivity.ConnectivityEvent;
 
-const CHECK_INTERVAL_MILLIS = 30*1000;
-
 export function makeConnectivity(connectivityEvents: Promise<Core['connectivityEvents']>): {
-  makeCAP: () => { cap: ConnectivityCAP; }; close: () => void;
+	makeCAP: () => { cap: ConnectivityCAP; }; close: () => void;
 } {
 	const observers = new ObserversSet<ConnectivityEvent>();
 	let checkProc: Subscription|undefined = undefined;
 
-  connectivityEvents.then(({ inbox$, storage$ }) => {
+	connectivityEvents.then(({ inbox$, storage$ }) => {
 		checkProc = merge(
-			interval(CHECK_INTERVAL_MILLIS)
-			.pipe(
-				mergeMap(async () => ({
-					isOnline: await boolIsOnline()
-				}))
-			),
 			inbox$
 			.pipe(
-				mergeMap(async ({ service, type, pingDuration, error }) => ({
-					isOnline: await boolIsOnline(),
-					wsEvent: { service, type, pingDuration, error  }
-				}))
+				map(ev => ({
+					isOnline: ((ev.type === 'ping') || (ev.type === 'connected')),
+					wsEvent: ev
+				} as ConnectivityEvent))
 			),
 			storage$
 			.pipe(
-				mergeMap(async ({ service, type, pingDuration, error }) => ({
-					isOnline: await boolIsOnline(),
-					wsEvent: { service, type, pingDuration, error }
-				}))
+				map(ev => ({
+					isOnline: ((ev.type === 'ping') || (ev.type === 'connected')),
+					wsEvent: ev
+				} as ConnectivityEvent))
 			)
-    )
+		)
 		.subscribe(observers);
-  })
+	})
 	.catch(() => {});
 
 	function close() {

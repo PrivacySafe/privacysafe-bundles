@@ -21,10 +21,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
+import androidx.annotation.RequiresApi
 import app.privacysafe.jsengine.AppGUIComponent
 import app.privacysafe.jsengine.JSRunner
 import app.privacysafe.jsengine.caps.CloseActivityOp
@@ -42,17 +44,21 @@ import kotlinx.coroutines.launch
 import java.io.FileNotFoundException
 import kotlin.system.exitProcess
 import androidx.core.net.toUri
+import app.privacysafe.jsengine.JSRunner.AppGUIComponentConnector
 import app.privacysafe.jsengine.caps.StopJSEngineComponentOp
+import app.privacysafe.jsengine.caps.WhenActivityInitializedOp
 import app.privacysafe.utils.Bundled
 import app.privacysafe.utils.Permission
 import app.privacysafe.utils.connectToService
 import app.privacysafe.utils.customActionIn
 import app.privacysafe.utils.customIntentAction
 import app.privacysafe.utils.getActivityManager
+import app.privacysafe.utils.hasVisibleTasks
 import app.privacysafe.utils.mimeFromFileExt
 import app.privacysafe.utils.reverseDomain
 import kotlin.time.Duration.Companion.milliseconds
 
+@RequiresApi(Build.VERSION_CODES.S_V2)
 class CoreRunnerService : Service() {
 
 	private lateinit var jsrunner: JSRunner
@@ -80,6 +86,7 @@ class CoreRunnerService : Service() {
 		return START_STICKY
 	}
 
+	@RequiresApi(Build.VERSION_CODES.S_V2)
 	private fun initJSRunnerAndWirePostLogin() {
 		deferredLogin = CompletableDeferred()
 		jsrunner = JSRunner(this, FnsForCoreInJS(), notifications)
@@ -251,11 +258,22 @@ class CoreRunnerService : Service() {
 
 	}
 
+	private fun getAppGUIComponentOrThrow(connectorId: String): AppGUIComponentConnector {
+		return jsrunner.getAppGUIComponent(connectorId) ?: throw Exception("component for connector $connectorId is not found")
+	}
+
 	inner class FnsForCoreInJS {
 
 		val indicator = connectivityIndicator
 
 		val startAndroidActivity: StartActivityOp = { connectorId, appDomain, entrypoint ->
+			if (!hasVisibleTasks()) {
+
+				// TODO app manifest will also tell is it is ok to make notification
+
+				throw Exception("All tasks are in background, and starting from notification isn't implemented, yet")
+			}
+
 			jsrunner.makeAppGUIComponent(connectorId, appDomain, entrypoint)
 
 			// TODO these should be based on app manifest
@@ -266,9 +284,14 @@ class CoreRunnerService : Service() {
 					// WebRTC needs local network
 					Permission.ACCESS_LOCAL_NETWORK,
 				)
-			} else { null }
-
+			} else {
+				null
+			}
 			start3NWebAppGUIComponent(connectorId, appDomain, entrypoint, requiredPermissions)
+		}
+
+		val whenActivityInitialized: WhenActivityInitializedOp = { connectorId ->
+			getAppGUIComponentOrThrow(connectorId).whenConnected()
 		}
 
 		val closeActivity: CloseActivityOp = { connectorId ->
@@ -284,7 +307,14 @@ class CoreRunnerService : Service() {
 		}
 
 		val focusActivity: FocusActivityOp = { connectorId ->
-			jsrunner.getAppGUIComponent(connectorId)?.focusActivity()
+			val component = getAppGUIComponentOrThrow(connectorId)
+			if (!hasVisibleTasks()) {
+
+				// TODO app manifest will also tell is it is ok to make notification
+
+				throw Exception("All tasks are in background, and focusing from notification isn't implemented, yet")
+			}
+			component.focusActivity()
 		}
 
 		val showSystemErrorBox: ShowSystemErrorBoxOp = { title, content ->

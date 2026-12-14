@@ -16,6 +16,7 @@
 */
 package app.privacysafe.jsengine.caps
 
+import app.privacysafe.jsengine.InjectedAsyncHandler
 import app.privacysafe.jsengine.InjectedSyncHandler
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
@@ -39,6 +40,24 @@ class UIStartAppActivity (
 
 	@Serializable
 	data class ComponentEntrypointArgs(val connectorId: String, val appDomain: String, val entrypoint: String)
+
+}
+
+typealias WhenActivityInitializedOp = suspend (connectorId: String) -> Unit
+
+class UIWhenAppActivityInitialized (
+	private val fn: WhenActivityInitializedOp
+) : InjectedAsyncHandler("ui_whenAppActivityInitialized") {
+
+	@OptIn(ExperimentalSerializationApi::class)
+	override suspend fun call(argsBytes: ByteArray): ByteArray? {
+		val (connectorId) = ProtoBuf.decodeFromByteArray<ConnectorIdArgs>(argsBytes)
+		fn(connectorId)
+		return null
+	}
+
+	@Serializable
+	data class ConnectorIdArgs(val connectorId: String)
 
 }
 

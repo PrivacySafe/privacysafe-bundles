@@ -17,6 +17,8 @@
 package app.privacysafe.jsengine
 
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import app.privacysafe.FnsForCoreInJS
 import app.privacysafe.Notifications
 import app.privacysafe.TorProxy
@@ -64,6 +66,8 @@ import app.privacysafe.jsengine.ops.OpenWebSocketFn
 import app.privacysafe.jsengine.ops.RandomFn
 import app.privacysafe.jsengine.ops.RequestFn
 import app.privacysafe.jsengine.caps.JSStopComponentOp
+import app.privacysafe.jsengine.caps.UIWhenAppActivityInitialized
+import app.privacysafe.jsengine.caps.WhenActivityInitializedOp
 import app.privacysafe.jsengine.ops.CallWebSocketFn
 import app.privacysafe.jsengine.ops.OpenMountedFsContentPathOp
 import app.privacysafe.jsengine.ops.ReadFromAndroidUtilFsOp
@@ -83,6 +87,7 @@ private fun makeCommonInjectedFns(): Array<InjectedFn> {
 	)
 }
 
+@RequiresApi(Build.VERSION_CODES.S_V2)
 fun makeCoreInjectedFns(
 	fns: FnsForCoreInJS, torProxy: TorProxy?, coreFns: () -> CallsIntoCore, basePath: Path,
 	ctx: Context, cryptoExec: Executor, notifications: Notifications
@@ -120,6 +125,7 @@ fun makeCoreInjectedFns(
 		OpenWebSocketFn(webSockets),
 		CallWebSocketFn(webSockets),
 		UIStartAppActivity(fns.startAndroidActivity),
+		UIWhenAppActivityInitialized(fns.whenActivityInitialized),
 		UICloseAppActivity(fns.closeActivity),
 		UIFocusAppActivity(fns.focusActivity),
 		ShowSystemErrorMsgBox(fns.showSystemErrorBox),
@@ -141,6 +147,7 @@ fun makeCoreInjectedFns(
 	)
 }
 
+@RequiresApi(Build.VERSION_CODES.S_V2)
 fun makeAppInjectedFns(fns: FnsForAppInJS): Array<InjectedFn> {
 	return makeCommonInjectedFns() + arrayOf(
 		ListCoreObjPath(fns.listCoreObjPathOp),

@@ -20,7 +20,7 @@ import { getLaunchersForUser, MAIN_GUI_ENTRYPOINT } from "../../platform/lib-com
 import { StartupApp } from "../../platform/user-apps";
 import { appManifestOnDev } from "../jsengine/caps/system-places";
 import { deviceFormFactor, STARTUP_APP_DOMAIN } from "../jsengine/confs";
-import { closeAndroidActivity, focusAndroidActivity, startAndroidActivity } from "../jsengine/ops/android-activities";
+import { closeAndroidActivity, focusAndroidActivity } from "../jsengine/ops/android-activities";
 import { ConnectorsAndComponents } from "./connectors-on-core-side";
 
 type StartupW3N = web3n.caps.startup.W3N;
