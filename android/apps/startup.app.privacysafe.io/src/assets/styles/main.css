@@ -1,0 +1,60 @@
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/InterVariable.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Inter;
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../fonts/InterVariable-Italic.woff2") format("woff2");
+}
+
+html {
+  font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+
+  --signin-orange: oklch(from #FB521F l c h);
+  --signin-green: oklch(from #45DA64 l c h);
+  --signin-gray: oklch(from #EBEBEB l c h);
+
+  overflow: hidden;
+}
+
+body {
+  position: relative;
+}
+
+section,
+div {
+  box-sizing: border-box;
+}
+
+#main {
+  position: fixed;
+  inset: 0;
+  background-color: var(--color-bg-block-primary-default);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+/* notifications are mounted straight into body, outside of #main */
+#ui3n-notifications-container {
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.v-enter-active,
+.v-leave-active {
+  transition: opacity 0.2s ease-in-out;
+}
+
+.v-enter-from,
+.v-leave-to {
+  opacity: 0;
+}
+
+.match-search {
+  color: var(--color-text-control-accent-default);
+}
