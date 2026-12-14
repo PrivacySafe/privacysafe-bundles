@@ -36,7 +36,7 @@ android {
 
   defaultConfig {
     applicationId = "app.privacysafe"
-    minSdk = 29
+    minSdk = 32
     targetSdk = 37
     versionCode = readVersionCodeFromFileOr(1)
     versionName = readVersionNameFromFileOr("11-11_1.0.0.1")

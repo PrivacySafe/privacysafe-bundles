@@ -58,7 +58,6 @@ import app.privacysafe.utils.mimeFromFileExt
 import app.privacysafe.utils.reverseDomain
 import kotlin.time.Duration.Companion.milliseconds
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class CoreRunnerService : Service() {
 
 	private lateinit var jsrunner: JSRunner
@@ -86,7 +85,7 @@ class CoreRunnerService : Service() {
 		return START_STICKY
 	}
 
-	@RequiresApi(Build.VERSION_CODES.S_V2)
+	
 	private fun initJSRunnerAndWirePostLogin() {
 		deferredLogin = CompletableDeferred()
 		jsrunner = JSRunner(this, FnsForCoreInJS(), notifications)
@@ -266,10 +265,10 @@ class CoreRunnerService : Service() {
 
 		val indicator = connectivityIndicator
 
-		val startAndroidActivity: StartActivityOp = { connectorId, appDomain, entrypoint ->
-			if (!hasVisibleTasks()) {
+		val startAndroidActivity: StartActivityOp = fun (connectorId, appDomain, entrypoint) {
+			if (!hasVisibleTasks() && !notifications.appHasNotifications(appDomain)) {
 
-				// TODO app manifest will also tell is it is ok to make notification
+				// TODO app manifest will also tell is it is ok to make bubble/notification
 
 				throw Exception("All tasks are in background, and starting from notification isn't implemented, yet")
 			}
@@ -306,15 +305,16 @@ class CoreRunnerService : Service() {
 			}
 		}
 
-		val focusActivity: FocusActivityOp = { connectorId ->
+		val focusActivity: FocusActivityOp = fun (connectorId) {
 			val component = getAppGUIComponentOrThrow(connectorId)
-			if (!hasVisibleTasks()) {
+			if (hasVisibleTasks() || notifications.appHasNotifications(component.appDomain)) {
+				component.focusActivity()
+			} else {
 
-				// TODO app manifest will also tell is it is ok to make notification
+				// TODO app manifest will also tell is it is ok to make bubble/notification
 
 				throw Exception("All tasks are in background, and focusing from notification isn't implemented, yet")
 			}
-			component.focusActivity()
 		}
 
 		val showSystemErrorBox: ShowSystemErrorBoxOp = { title, content ->

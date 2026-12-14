@@ -7,12 +7,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.webkit.PermissionRequest
 import androidx.annotation.RequiresApi
 import app.privacysafe.CoreRunnerService
+import app.privacysafe.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -166,11 +169,17 @@ interface Permission {
 
 }
 
+fun Context.getStaticAppIcon(appDomain: String): Bitmap? {
+	return when (appDomain) {
+		Bundled.chatDomain -> BitmapFactory.decodeResource(resources, R.drawable.chat_app_logo)
+		else -> null
+	}
+}
+
 fun Context.getActivityManager(): ActivityManager {
 	return getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
 }
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 fun Context.hasVisibleTasks(): Boolean {
 	return (getActivityManager().appTasks.find { t -> t.taskInfo?.isVisible ?: false } != null)
 }

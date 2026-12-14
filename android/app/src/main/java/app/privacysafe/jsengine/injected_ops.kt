@@ -87,7 +87,6 @@ private fun makeCommonInjectedFns(): Array<InjectedFn> {
 	)
 }
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 fun makeCoreInjectedFns(
 	fns: FnsForCoreInJS, torProxy: TorProxy?, coreFns: () -> CallsIntoCore, basePath: Path,
 	ctx: Context, cryptoExec: Executor, notifications: Notifications
@@ -147,7 +146,6 @@ fun makeCoreInjectedFns(
 	)
 }
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 fun makeAppInjectedFns(fns: FnsForAppInJS): Array<InjectedFn> {
 	return makeCommonInjectedFns() + arrayOf(
 		ListCoreObjPath(fns.listCoreObjPathOp),

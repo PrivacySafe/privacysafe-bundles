@@ -45,7 +45,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * name with numbers.
  * We'll need to recycle activity classes.
  */
-@RequiresApi(Build.VERSION_CODES.S_V2)
 abstract class GenericAppActivity() : ComponentActivity() {
 
 	protected val scope = CoroutineScope(Dispatchers.Main)
@@ -54,7 +53,6 @@ abstract class GenericAppActivity() : ComponentActivity() {
 	protected lateinit var core: UIComponent
 	protected var disconnectCore: (() -> Unit)? = null
 
-	@RequiresApi(Build.VERSION_CODES.S_V2)
 	override fun onCreate(savedInstanceState: Bundle?) {
 		super.onCreate(savedInstanceState)
 		setContentView(R.layout.init_layout)
@@ -212,7 +210,6 @@ abstract class GenericAppActivity() : ComponentActivity() {
 
 }
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class StartupAppActivity () : GenericAppActivity() {
 	override suspend fun setup(coreSrv: BinderFor3NWebApp): Boolean {
 		return if (coreSrv.isUserLoggedIn) {
@@ -230,7 +227,6 @@ class StartupAppActivity () : GenericAppActivity() {
 	override fun onNewIntent(intent: Intent, caller: ComponentCaller) {}
 }
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class DashboardAppActivity () : GenericAppActivity() {
 	override suspend fun setup(coreSrv: BinderFor3NWebApp): Boolean {
 
@@ -388,36 +384,21 @@ private fun classForApp(appDomain: String): Class<out GenericAppActivity> {
 
 private val activityCounter = AtomicInteger(0)
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class ContactsAppActivity () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class InboxAppActivity () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class ChatAppActivity () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class StorageAppActivity () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class TreasureAppActivity () : GenericAppActivity() {}
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity1 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity2 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity3 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity4 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity5 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity6 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity7 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity8 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity9 () : GenericAppActivity() {}
-@RequiresApi(Build.VERSION_CODES.S_V2)
 class AppActivity10 () : GenericAppActivity() {}
 
 

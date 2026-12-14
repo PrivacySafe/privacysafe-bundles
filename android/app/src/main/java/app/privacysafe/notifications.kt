@@ -21,9 +21,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context.NOTIFICATION_SERVICE
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
+import app.privacysafe.utils.getStaticAppIcon
 import app.privacysafe.utils.makeSequentialIntegerIdGenerator
 
 
@@ -95,6 +95,10 @@ class Notifications(
 		notifications.cancel(mainNotificationId)
 	}
 
+	fun appHasNotifications(appDomain: String): Boolean {
+		return (appChannels[appDomain] != null)
+	}
+
 	fun removeAppNotification(notificationId: Int) {
 		val channel = appChannels.values.find() { channel -> channel.notifIds.contains(notificationId) }
 		if (channel != null) {
@@ -106,7 +110,7 @@ class Notifications(
 	private fun getOrMakeAppNotificationsChannel(appDomain: String): AppNotifications {
 		var channel = appChannels[appDomain]
 		if (channel == null) {
-			val appIcon = BitmapFactory.decodeResource(ctx.resources, R.drawable.chat_app_logo)
+			val appIcon = ctx.getStaticAppIcon(appDomain)
 			channel = AppNotifications(appDomain, appIcon)
 			registerNotificationChannel(
 				channel.appDomain,
@@ -122,8 +126,7 @@ class Notifications(
 	fun publishAppNotification(appDomain: String, title: String, body: String, silent: Boolean): Int {
 		val appNotifications = getOrMakeAppNotificationsChannel(appDomain)
 		val notificationId = nextNotificationId()
-		val notification = NotificationCompat.Builder(ctx, appNotifications.channelId)
-			.setSmallIcon(IconCompat.createWithBitmap(appNotifications.icon))
+		val notificationBuilder = NotificationCompat.Builder(ctx, appNotifications.channelId)
 			.setLargeIcon(appNotifications.icon)
 			.setContentTitle(title)
 			.setContentText(body)
@@ -131,8 +134,11 @@ class Notifications(
 			.setSilent(silent)
 			// can start launcher app only from app activity, so, startup talks to service that focuses/opens launcher
 			.setContentIntent(ctx.intentForAppNotification(notificationId))
-			.build()
-		notifications.notify(notificationId, notification)
+		if (appNotifications.icon != null) {
+			notificationBuilder.setSmallIcon(IconCompat.createWithBitmap(appNotifications.icon))
+		}
+		notificationBuilder.build()
+		notifications.notify(notificationId, notificationBuilder.build())
 		appNotifications.notifIds.add(notificationId)
 		return notificationId
 	}
@@ -141,7 +147,7 @@ class Notifications(
 
 class AppNotifications(
 	val appDomain: String,
-	val icon: Bitmap
+	val icon: Bitmap?
 ) {
 	val channelId: String = appDomain
 	val channelName: String = appDomain

@@ -60,7 +60,6 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val NUM_OF_CRYPTOR_THREADS = 4
 
-@RequiresApi(Build.VERSION_CODES.S_V2)
 @SuppressLint("RequiresFeature")
 class JSRunner(
 	ctx: Context,
