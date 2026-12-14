@@ -19,6 +19,7 @@ import { AppComponentBase } from '../../platform/apps/app';
 import { CmdsHandler } from '../../platform/caps/shell/cmd-invocation';
 import type { AppCAPsAndSetup, GUIComponent as GUIComponentType, Service } from '../../platform/inject-defs/apps';
 import type { PostponedValuesFixedKeysMap } from '../../platform/lib-common/postponed-values-map';
+import { sleep } from '../../platform/lib-common/processes/sleep';
 import { closeAndroidActivity, focusAndroidActivity, startAndroidActivity } from '../jsengine/ops/android-activities';
 
 export class GUIComponent extends AppComponentBase implements GUIComponentType {
@@ -43,7 +44,12 @@ export class GUIComponent extends AppComponentBase implements GUIComponentType {
 	}
 
 	async start(): Promise<void> {
-		await startAndroidActivity(this.connectorId, this.domain, this.entrypoint);
+		try {
+			await startAndroidActivity(this.connectorId, this.domain, this.entrypoint);
+		} catch (err) {
+			sleep(20).then(() => this.close());
+			throw err;
+		}
 	}
 
 	setCloseListener(onClose: () => void): void {
