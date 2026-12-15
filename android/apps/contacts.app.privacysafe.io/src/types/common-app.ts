@@ -25,7 +25,7 @@ export interface AppConfig {
   customLogo?: string;
 }
 
-/** See src/common/utils/connectivity-status.ts for what each of these means. */
+/** See shared-libs/connectivity.ts for what each of these means. */
 export type ConnectivityStatus = 'offline' | 'server-unreachable' | 'online';
 
 /** What the app menu can ask for. Shared by the desktop and the mobile menu. */

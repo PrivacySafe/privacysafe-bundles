@@ -26,12 +26,9 @@ declare namespace web3n.connectivity {
 	interface ConnectivityEvent {
 		isOnline: boolean;
 		wsEvent?: {
-			ping?: number;
 			service: 'inbox' | 'storage';
-			type: 'heartbeat' | 'heartbeat-skip' | 'disconnected' | 'connected';
-			slowSocket?: true;
-			missingPongsFromServer?: number;
-			socketClosed?: true;
+			type: 'ping' | 'disconnected' | 'connected';
+			pingDuration?: number;
 			error?: any;
 		};
 	}

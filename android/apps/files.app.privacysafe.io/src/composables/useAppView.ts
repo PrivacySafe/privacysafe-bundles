@@ -93,6 +93,7 @@ export function useAppView() {
     getUser,
     getConnectivityStatus,
     setConnectivityStatus,
+    stopConnectivityWatch,
     setAppWindowSize,
   } = appStore;
 
@@ -428,6 +429,7 @@ export function useAppView() {
     serviceHealth.stop();
     stopWatchingStorageEvents?.();
     closeStorageEventsConnection?.();
+    stopConnectivityWatch();
 
     if (st1) {
       clearInterval(st1);

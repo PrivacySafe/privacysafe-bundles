@@ -14,7 +14,7 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { makeZipSizeGuard, ZipSizeLimitError } from '@deno/utils/zip-size-guard.ts';
 import {
@@ -46,9 +46,19 @@ describe('makeZipSizeGuard', () => {
     expect(unzipSync(zip, { filter: makeZipSizeGuard() })).toEqual(unzipSync(zip));
   });
 
-  it('throws before allocating for an entry declaring a huge size', () => {
+  // Since fflate 0.8.4 a declared size over 1032 times the compressed one is
+  // refused by fflate itself, before any filter; the guard is for what passes.
+  it('throws before allocating for an entry declaring more than the limit', () => {
+    const zip = zipSync({ 'a.txt': strToU8('hello'.repeat(100)) });
+    expect(() => unzipSync(zip, { filter: makeZipSizeGuard(undefined, { maxEntrySize: 100 }) }))
+      .toThrow(ZipSizeLimitError);
+  });
+
+  it('is not even reached by a few bytes declaring gigabytes: fflate refuses them', () => {
     const zip = withDeclaredSize(zipSync({ 'a.txt': strToU8('hello'.repeat(100)) }), HUGE);
-    expect(() => unzipSync(zip, { filter: makeZipSizeGuard() })).toThrow(ZipSizeLimitError);
+    const filter = vi.fn(makeZipSizeGuard());
+    expect(() => unzipSync(zip, { filter })).toThrow();
+    expect(filter).not.toHaveBeenCalled();
   });
 
   it('throws when the entries together go over the total limit', () => {
@@ -58,8 +68,8 @@ describe('makeZipSizeGuard', () => {
   });
 
   it('checks only entries the inner filter accepts', () => {
-    const zip = withDeclaredSize(zipSync({ skipped: strToU8('x'.repeat(100)) }), HUGE);
-    expect(unzipSync(zip, { filter: makeZipSizeGuard(() => false) })).toEqual({});
+    const zip = zipSync({ skipped: strToU8('x'.repeat(500)) });
+    expect(unzipSync(zip, { filter: makeZipSizeGuard(() => false, { maxEntrySize: 100 }) })).toEqual({});
   });
 
   it('makes readSharedContactsArchive report a forged archive as corrupted', () => {

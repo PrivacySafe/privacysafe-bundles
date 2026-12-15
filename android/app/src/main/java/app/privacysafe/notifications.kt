@@ -21,6 +21,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context.NOTIFICATION_SERVICE
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import app.privacysafe.utils.getStaticAppIcon
@@ -93,10 +94,6 @@ class Notifications(
 			}
 		}
 		notifications.cancel(mainNotificationId)
-	}
-
-	fun appHasNotifications(appDomain: String): Boolean {
-		return (appChannels[appDomain] != null)
 	}
 
 	fun removeAppNotification(notificationId: Int) {

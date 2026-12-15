@@ -14,7 +14,7 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
-import { computed, inject, onBeforeMount, watch } from 'vue';
+import { computed, inject, onBeforeMount, onScopeDispose, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import {
@@ -32,6 +32,7 @@ import { useSyncStore } from '@/common/stores/sync.store';
 import { useRecordStore } from '@/common/stores/record.store';
 import { useBackupRestore } from '@/common/composables/use-backup-restore';
 import { reportServerReachability, useConnectivityStatus } from '@/common/composables/use-connectivity-status';
+import { makeConnectivityAnnouncer } from '@/common/utils/connectivity-announcer';
 import { getActiveTheme, SystemSettings } from '@/common/utils';
 import type { Ui3nResizeCbArg } from '@v1nt1248/3nclient-lib';
 import type { TreasureDenoSrv } from '@deno/srv.types';
@@ -90,19 +91,20 @@ export function useAppPage() {
   const connectivityStatusText = computed(() => t(`app.status.connected.${connectivityStatus.value}`));
   const syncStatusText = computed(() => (isSyncRunning.value ? t('app.status.unsynced') : t('app.status.synced')));
 
-  // Only changes between two real readings are announced: the first reading
-  // replacing the initial guess is not news to the user.
-  watch([connectivityStatus, isConnectivitySettled], ([val, isSettled], [oVal, wasSettled]) => {
-    if (!isSettled || !wasSettled || val === oVal) {
-      return;
-    }
-
+  // Which changes are told, and when: see connectivity-announcer.ts.
+  const connectivityAnnouncer = makeConnectivityAnnouncer(val => {
     notifications?.$createNotice({
       type: val === 'online' ? 'info' : 'warning',
       content: t(`app.info.status.${val}`),
       duration: 4000,
     });
   });
+  watch(
+    [connectivityStatus, isConnectivitySettled],
+    ([val, isSettled]) => connectivityAnnouncer.onStatus(val, isSettled),
+    { immediate: true },
+  );
+  onScopeDispose(() => connectivityAnnouncer.stop());
 
   function onResize(value: Ui3nResizeCbArg) {
     setAppWindowSize({ width: value.width, height: value.contentHeight });

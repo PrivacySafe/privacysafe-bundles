@@ -213,6 +213,9 @@ export class InitProc {
           setComponent: c => {
             setComponent(c);
             resolveComponent(c);
+          },
+          disconnect: () => {
+            this.connectors.disconnectAndRemove(connectorId);
           }
         }
       }

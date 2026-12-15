@@ -66,6 +66,7 @@ import app.privacysafe.jsengine.ops.OpenWebSocketFn
 import app.privacysafe.jsengine.ops.RandomFn
 import app.privacysafe.jsengine.ops.RequestFn
 import app.privacysafe.jsengine.caps.JSStopComponentOp
+import app.privacysafe.jsengine.caps.UIHasVisibleTasks
 import app.privacysafe.jsengine.caps.UIWhenAppActivityInitialized
 import app.privacysafe.jsengine.caps.WhenActivityInitializedOp
 import app.privacysafe.jsengine.ops.CallWebSocketFn
@@ -125,6 +126,7 @@ fun makeCoreInjectedFns(
 		CallWebSocketFn(webSockets),
 		UIStartAppActivity(fns.startAndroidActivity),
 		UIWhenAppActivityInitialized(fns.whenActivityInitialized),
+		UIHasVisibleTasks(fns.uiHasVisibleTasks),
 		UICloseAppActivity(fns.closeActivity),
 		UIFocusAppActivity(fns.focusActivity),
 		ShowSystemErrorMsgBox(fns.showSystemErrorBox),

@@ -135,20 +135,25 @@ class AppInAndroid extends App {
 			entrypoint, component, startCmd, undefined
 		);
 		const services = servicesContainerFor(this.manifest, entrypoint);
-		const { connectorId, setComponent } = this.connect(caps.w3n);
+		const { connectorId, setComponent, disconnect } = this.connect(caps.w3n);
 		const gui = new GUIComponent(connectorId, appDomain, entrypoint, caps, services);
 		this.addToInstances(entrypoint, component, gui);
 		setComponent({
 			connectorId, appRoot: this.appRoot, entrypoint, close: gui.close.bind(gui)
 		});
-		const launchFromAndroid = this.launchesFromAndroid.get(entrypoint);
-		if (launchFromAndroid) {
-			this.launchesFromAndroid.delete(entrypoint);
-			launchFromAndroid.resolve({ entrypoint, connectorId });
-		} else {
-			await gui.start();
+		try {
+			const launchFromAndroid = this.launchesFromAndroid.get(entrypoint);
+			if (launchFromAndroid) {
+				this.launchesFromAndroid.delete(entrypoint);
+				launchFromAndroid.resolve({ entrypoint, connectorId });
+			} else {
+				await gui.start();
+			}
+			return gui;
+		} catch (err) {
+			disconnect();
+			throw err;
 		}
-		return gui;
 	}
 
 	protected async makeAndStartDenoComponentInstance(entrypoint: string, component: SrvDef): Promise<Component> {

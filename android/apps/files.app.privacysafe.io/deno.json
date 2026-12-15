@@ -1,4 +1,11 @@
 {
+  // TEMPORARY, for deno check only: since 3nclient-lib 0.4.17 the package's
+  // "exports" give its types as dist/src/*.d.ts, while the files are in dist/.
+  // vue-tsc gets past it, deno check does not. Remove once the library's
+  // "exports" point at the files.
+  "imports": {
+    "@v1nt1248/3nclient-lib/plugins": "./node_modules/@v1nt1248/3nclient-lib/dist/ui3n-plugins.d.ts"
+  },
   "exclude": [
     "app/",
     "node_modules/",

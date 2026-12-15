@@ -296,7 +296,7 @@ declare namespace web3n.files {
 		/**
 		 * This truncates file to a given size. If size is reduced, bytes are cut.
 		 * If size grows, empty section is added up to new end of file.
-		 * @param size 
+		 * @param size
 		 */
 		truncate(size: number): Promise<void>;
 
@@ -326,7 +326,7 @@ declare namespace web3n.files {
 	 * In unix file systems there are both symbolic and hard links. We do not
 	 * have hard links here, but we need to highlight that nature of links here
 	 * is symbolic. For example, when a target is deleted, symbolic link becomes
-	 * broken. 
+	 * broken.
 	 */
 	interface SymLink {
 
@@ -378,7 +378,7 @@ declare namespace web3n.files {
 		/**
 		 * This returns an extended attribute value. Undefined is returned when
 		 * attribute is not known.
-		 * @param xaName 
+		 * @param xaName
 		 */
 		getXAttr(xaName: string): Promise<any>;
 
@@ -489,11 +489,11 @@ declare namespace web3n.files {
 		getXAttr(
 			xaName: string, flags?: VersionedReadFlags
 		): Promise<{ attr: any; version: number; }>;
-	
+
 		listXAttrs(
 			flags?: VersionedReadFlags
 		): Promise<{ lst: string[]; version: number; }>;
-	
+
 		/**
 		 * This returns a promise, resolvable to either non-empty byte array, or
 		 * undefined.
@@ -561,7 +561,7 @@ declare namespace web3n.files {
 		 * explicit changes of extended attributes, not an implicit replacement.
 		 */
 		updateXAttrs(changes: XAttrsChanges): Promise<number>;
-		
+
 		/**
 		 * This returns a promise, resolvable to new file's version when file is
 		 * written
@@ -631,7 +631,7 @@ declare namespace web3n.files {
 
 		/**
 		 * Returns synchronization status of this object.
-		 * @param skipServerCheck is optional parameter to skip server check, that may be handy in offline 
+		 * @param skipServerCheck is optional parameter to skip server check, that may be handy in offline
 		 * situations. Default is false.
 		 */
 		status(skipServerCheck?: boolean): Promise<SyncStatus>;
@@ -639,7 +639,7 @@ declare namespace web3n.files {
 		/**
 		 * Returns a state of on-disk cache of file, also checking on-disk state of base version(s), when
 		 * given one has it.
-		 * @param version 
+		 * @param version
 		 */
 		isRemoteVersionOnDisk(
 			version: number
@@ -647,7 +647,7 @@ declare namespace web3n.files {
 
 		/**
 		 * This downloads bytes onto disk, skipping decryption, as file content isn't read here.
-		 * @param version 
+		 * @param version
 		 */
 		startDownload(version: number): Promise<{ downloadTaskId: number; }|undefined>;
 
@@ -660,8 +660,8 @@ declare namespace web3n.files {
 
 		/**
 		 * Calculates diff between current and remote states of file at given path.
-		 * @param path 
-		 * @param opts 
+		 * @param path
+		 * @param opts
 		 */
 		diffCurrentAndRemoteVersions(opts?: OptionsToDiffFileVersions): Promise<FileDiff|undefined>;
 
@@ -690,7 +690,7 @@ declare namespace web3n.files {
 		 * Upload version and upload task id are returned together with an indicator of whether
 		 * this call has started upload, or it has already been going on.
 		 * Upload task id can be used to filter watched events.
-		 * @param opts 
+		 * @param opts
 		 */
 		startUpload(
 			opts?: OptionsToUploadLocal
@@ -699,7 +699,7 @@ declare namespace web3n.files {
 		/**
 		 * Upload in conflicting and behind state of sync requires explicit upload version.
 		 * This upload will not be generating upload events.
-		 * @param opts 
+		 * @param opts
 		 */
 		upload(opts?: OptionsToUploadLocal): Promise<number|undefined>;
 
@@ -719,7 +719,7 @@ declare namespace web3n.files {
 		type: FSType;
 
 		v?: ReadonlyFSVersionedAPI;
-		
+
 		writable: boolean;
 
 		/**
@@ -727,7 +727,7 @@ declare namespace web3n.files {
 		 * may not, be the same as an actual folder name. It may also be null.
 		 */
 		name: string;
-		
+
 		/**
 		 * This returns a promise, resolvable to true, if folder exists, and to
 		 * false, if folder is not found.
@@ -739,7 +739,7 @@ declare namespace web3n.files {
 		checkFolderPresence(
 			path: string, throwIfMissing?: boolean
 		): Promise<boolean>;
-		
+
 		/**
 		 * This returns a promise, resolvable to true, if file exists, and to
 		 * false, if file is not found.
@@ -751,7 +751,7 @@ declare namespace web3n.files {
 		checkFilePresence(
 			path: string, throwIfMissing?: boolean
 		): Promise<boolean>;
-		
+
 		/**
 		 * This returns a promise, resolvable to true, if link exists, and to
 		 * false, if link is not found.
@@ -763,7 +763,7 @@ declare namespace web3n.files {
 		checkLinkPresence(
 			path: string, throwIfMissing?: boolean
 		): Promise<boolean>;
-		
+
 		/**
 		 * This returns a promise, resolvable to stats of an entity at a given
 		 * path.
@@ -775,7 +775,7 @@ declare namespace web3n.files {
 		 * This returns an extended attribute value. Undefined is returned when
 		 * attribute is not known.
 		 * @param path
-		 * @param xaName 
+		 * @param xaName
 		 */
 		getXAttr(path: string, xaName: string): Promise<any>;
 
@@ -864,8 +864,8 @@ declare namespace web3n.files {
 		 * eventually be placed, and a completion promise, that resolves when
 		 * selection/search process completes.
 		 * Note that collection can be watched for changes as they happen.
-		 * @param path 
-		 * @param criteria 
+		 * @param path
+		 * @param criteria
 		 */
 		select(
 			path: string, criteria: SelectCriteria
@@ -924,7 +924,7 @@ declare namespace web3n.files {
 			storageType?: storage.StorageType;
 		};
 	}
-	
+
 	interface FSCollection {
 		get(name: string): Promise<FSItem|undefined>;
 		getAll(): Promise<[ string, FSItem ][]>;
@@ -995,7 +995,7 @@ declare namespace web3n.files {
 		move(src: string, dst: string): Promise<void>;
 
 		/**
-		 * This returns a promise, resolvable when file has been copied.
+		 * This returns a promise, resolvable when file's contenet has been copied.
 		 * @param src is an initial path of a file
 		 * @param dst is a path of a file
 		 * @param overwrite is a flag that with a true value allows
@@ -1019,7 +1019,16 @@ declare namespace web3n.files {
 		): Promise<void>;
 
 		/**
-		 * This returns a promise, resolvable when file has been saved.
+		 * This returns a promise, resolvable when source item's xattrs are copied
+		 * to destination item
+		 * @param src is source item
+		 * @param dst is destination item
+		 * @param filter is a
+		 */
+		copyXAttrs(src: string, dst: string, filter?: string[]): Promise<void>;
+
+		/**
+		 * This returns a promise, resolvable when file's content has been saved.
 		 * @param file is a file to save
 		 * @param dst is a path where to save given file
 		 * @param overwrite is a flag that with a true value allows
@@ -1209,7 +1218,8 @@ declare namespace web3n.files {
 		syncStatus: ItemSyncStatus;
 	}
 
-	type UploadEvent = UploadStartEvent | UploadProgressEvent | UploadDisconnectedEvent | UploadDoneEvent;
+	type UploadEvent = UploadStartEvent | UploadProgressEvent |
+		UploadDisconnectedEvent | UploadErredEvent | UploadCancelledEvent | UploadDoneEvent;
 
 	interface UploadEventBase extends FSEvent {
 		uploadTaskId: number;
@@ -1231,6 +1241,15 @@ declare namespace web3n.files {
 
 	interface UploadDisconnectedEvent extends UploadEventBase {
 		type: 'upload-disconnected';
+	}
+
+	interface UploadErredEvent extends UploadEventBase {
+		type: 'upload-erred';
+		error: any;
+	}
+
+	interface UploadCancelledEvent extends UploadEventBase {
+		type: 'upload-cancelled';
 	}
 
 	interface UploadDoneEvent extends UploadEventBase {
@@ -1283,7 +1302,7 @@ declare namespace web3n.files {
 		getXAttr(
 			path: string, xaName: string, flags?: VersionedReadFlags
 		): Promise<{ attr: any; version: number; }>;
-	
+
 		listXAttrs(
 			path: string, flags?: VersionedReadFlags
 		): Promise<{ lst: string[]; version: number; }>;
@@ -1433,7 +1452,7 @@ declare namespace web3n.files {
 		/**
 		 * Returns synchronization status of item at given path.
 		 * @param path
-		 * @param skipServerCheck is optional parameter to skip server check, that may be handy in offline 
+		 * @param skipServerCheck is optional parameter to skip server check, that may be handy in offline
 		 * situations. Default is false.
 		 */
 		status(path: string, skipServerCheck?: boolean): Promise<SyncStatus>;
@@ -1441,36 +1460,36 @@ declare namespace web3n.files {
 		/**
 		 * Returns a state of on-disk cache of an item in fs, also checking on-disk state of base version(s), when
 		 * given one has it.
-		 * @param version 
+		 * @param version
 		 */
 		isRemoteVersionOnDisk(path: string, version: number): Promise<'partial'|'complete'|'none'>;
 
 		/**
 		 * This downloads bytes onto disk, skipping decryption, as item's content isn't read here.
-		 * @param path 
-		 * @param version 
+		 * @param path
+		 * @param version
 		 */
 		startDownload(path: string, version: number): Promise<{ downloadTaskId: number; }|undefined>;
 
 		/**
 		 * Adopts remote version of fs object at given path.
 		 * In conflicting state remote version must be present in options.
-		 * @param path 
+		 * @param path
 		 * @param opts options let one to pass exact remote version.
 		 */
 		adoptRemote(path: string, opts?: OptionsToAdopteRemote): Promise<void>;
 
 		/**
 		 * Calculates diff between current and remote states of folder at given path.
-		 * @param path 
-		 * @param remoteVersion 
+		 * @param path
+		 * @param remoteVersion
 		 */
 		diffCurrentAndRemoteFolderVersions(path: string, remoteVersion?: number): Promise<FolderDiff|undefined>;
 
 		/**
 		 * Calculates diff between current and remote states of file at given path.
-		 * @param path 
-		 * @param opts 
+		 * @param path
+		 * @param opts
 		 */
 		diffCurrentAndRemoteFileVersions(
 			path: string, opts?: OptionsToDiffFileVersions
@@ -1479,7 +1498,7 @@ declare namespace web3n.files {
 		/**
 		 * Returns stats of a child from remote version of a folder.
 		 * @param path of folder
-		 * @param remoteItemName 
+		 * @param remoteItemName
 		 * @param remoteVersion of folder. Default is current remote.
 		 */
 		statRemoteItem(path: string, remoteItemName: string, remoteVersion?: number): Promise<Stats>;
@@ -1487,7 +1506,7 @@ declare namespace web3n.files {
 		/**
 		 * Lists child folder from remote version of a folder.
 		 * @param path of folder
-		 * @param remoteItemName 
+		 * @param remoteItemName
 		 * @param remoteVersion of folder. Default is current remote.
 		 */
 		listRemoteFolderItem(path: string, remoteItemName: string, remoteVersion?: number): Promise<ListingEntry[]>;
@@ -1495,7 +1514,7 @@ declare namespace web3n.files {
 		/**
 		 * Returns child file from remote version of a folder.
 		 * @param path of folder
-		 * @param remoteItemName 
+		 * @param remoteItemName
 		 * @param remoteVersion of folder. Default is current remote.
 		 */
 		getRemoteFileItem(path: string, remoteItemName: string, remoteVersion?: number): Promise<ReadonlyFile>;
@@ -1503,7 +1522,7 @@ declare namespace web3n.files {
 		/**
 		 * Returns child folder from remote version of a folder.
 		 * @param path of folder
-		 * @param remoteItemName 
+		 * @param remoteItemName
 		 * @param remoteVersion of folder. Default is current remote.
 		 */
 		getRemoteFolderItem(path: string, remoteItemName: string, remoteVersion?: number): Promise<ReadonlyFS>;
@@ -1581,11 +1600,11 @@ declare namespace web3n.files {
 
 	/**
 	 * Difference of remote and local folder versions expressed as changes relative to synced version.
-	 * 
+	 *
 	 * Consider the following example.
 	 * There is an item in local version, but not in remote.
 	 * Such difference can come about in two ways: addition in local branch, or removal in remote.
-	 * 
+	 *
 	 * Contexts where versions are compared need information about change actions in folder.
 	 * Hence, this diff is a three point comparison, yielding richer info.
 	 */
@@ -1593,7 +1612,7 @@ declare namespace web3n.files {
 
 		/**
 		 * Items that were removed.
-		 * 
+		 *
 		 * Consider the following example.
 		 * Item that is removed in local version is present in both remote and synced versions.
 		 * Hence, difference between local and remote versions is due to removal in local branch.
@@ -1605,7 +1624,7 @@ declare namespace web3n.files {
 
 		/**
 		 * Items that were renamed. Pointing to where renaming is done in remote (r), or local (l) branches.
-		 * 
+		 *
 		 * When item is renamed local branch, then local name was changed from synced value,
 		 * while remote name is still equal to synced (older) value.
 		 */
@@ -1617,7 +1636,7 @@ declare namespace web3n.files {
 
 		/**
 		 * Items that were added.
-		 * 
+		 *
 		 * When item added in remote branch, then it is present in remote version under the referenced name.
 		 * Synced (older) state of folder doesn't have it, and neither does local.
 		 */
@@ -1668,8 +1687,8 @@ declare namespace web3n.files {
 		 * Upload version and upload task id are returned together with an indicator of whether
 		 * this call has started upload, or it has already been going on.
 		 * Upload task id can be used to filter watched events.
-		 * @param path 
-		 * @param opts 
+		 * @param path
+		 * @param opts
 		 */
 		startUpload(
 			path: string, opts?: OptionsToUploadLocal
@@ -1678,8 +1697,8 @@ declare namespace web3n.files {
 		/**
 		 * Upload in conflicting and behind state of sync requires explicit upload version.
 		 * This upload will not be generating upload events.
-		 * @param path 
-		 * @param opts 
+		 * @param path
+		 * @param opts
 		 */
 		upload(path: string, opts?: OptionsToUploadLocal): Promise<number|undefined>;
 
@@ -1687,9 +1706,9 @@ declare namespace web3n.files {
 		 * This method is for resolving conflicts on folders, an action item by item.
 		 * It adopts only given folder item, that is present in remote version and is missing in local version.
 		 * Returns new local version.
-		 * @param path 
-		 * @param remoteItemName 
-		 * @param opts 
+		 * @param path
+		 * @param remoteItemName
+		 * @param opts
 		 */
 		adoptRemoteFolderItem(
 			path: string, remoteItemName: string, opts?: OptionsToAdoptRemoteItem
@@ -1701,7 +1720,7 @@ declare namespace web3n.files {
 		 * Such wholesome may or may not be appriate in all circumstances, so use `adoptRemoteFolderItem`
 		 * for a more nuanced item-by-item operations.
 		 * Returns new local version, if there were remote items to adopt and their were added to local state.
-		 * @param path 
+		 * @param path
 		 * @param opts
 		 */
 		absorbRemoteFolderChanges(

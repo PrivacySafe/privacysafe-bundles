@@ -40,3 +40,5 @@ minimumReleaseAgeExclude:
   - '@vueuse/metadata@15.1.0'
   - '@vueuse/shared@15.1.0'
   - typescript-eslint@8.74.0
+  - prettier@3.10.3
+  - vite@8.4.3

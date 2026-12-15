@@ -17,80 +17,104 @@ this program. If not, see <http://www.gnu.org/licenses/>.
 // One state per window, held by the app store and shared by everything in it
 // that shows or acts on the connection.
 //
-// Driven by the events of the platform's connectivity watch alone: the window
-// used to ask isOnline(), which only says the device has a network, and said
-// "online" while the mail server was out of reach and nothing could be sent,
-// received or synchronized. The events carry both the network and the inbox
-// socket's pings, and the background component adds the outcome of its own
-// probe of the server; see src-main/common/utils/connectivity-status.ts.
-import { computed, ref } from 'vue';
+// A thin layer over the connectivity monitor (shared-libs/connectivity.ts),
+// which alone talks to the platform: this file only turns its snapshots into
+// refs, and tells it when the window is hidden. The chat depends on the mail
+// server: its databases are in the local file system, and the synchronization
+// between devices goes with phantom messages.
+import { ref } from 'vue';
 import { makeLogger } from '@shared/logger';
+import { type ConnectivityMonitor, type Reach, makeConnectivityMonitor } from '@shared/connectivity';
 import type { ConnectivityStatus } from '~/app.types.ts';
-import {
-  type ConnectivityState,
-  type ServerReachability,
-  nextConnectivityState,
-  toConnectivityStatus,
-  withServerReachability,
-} from '@main/common/utils/connectivity-status.ts';
+import { makeShownStatus } from '@main/common/utils/connectivity-announcer';
 
 const log = makeLogger('Connectivity');
 
+/** How the platform names the service this app depends on. */
+const OWN_SERVICE = 'inbox';
+
 export function useConnectivityStatus() {
-  const state = ref<ConnectivityState>({ network: false, server: 'unknown' });
-
-  /** Set once the platform has said whether the device has a network at all. */
-  const isNetworkKnown = ref(false);
-
-  const connectivityStatus = computed<ConnectivityStatus>(() => toConnectivityStatus(state.value));
+  const connectivityStatus = ref<ConnectivityStatus>('offline');
 
   /**
-   * Both halves of the state come from evidence rather than from defaults.
-   * Until then the status is shown, but changes of it are not announced: going
-   * from the initial guess to the first real reading is not news to the user.
+   * There has been evidence about the server. Until then the status is shown,
+   * but changes of it are not announced: going from the initial guess to the
+   * first real reading is not news to the user.
    */
-  const isConnectivitySettled = computed(() => isNetworkKnown.value && (state.value.server !== 'unknown'));
+  const isConnectivitySettled = ref(false);
 
-  let stopWatch: (() => void) | undefined;
+  let monitor: ConnectivityMonitor | undefined;
+
+  // "Server unavailable" on the way from offline to online is held back; see
+  // connectivity-announcer.ts.
+  const shownStatus = makeShownStatus(status => {
+    connectivityStatus.value = status;
+  });
+
+  function onVisibilityChange(): void {
+    if (document.hidden) {
+      monitor?.suspend();
+    } else {
+      monitor?.resume();
+    }
+  }
+
+  function startWatching(): ConnectivityMonitor {
+    if (monitor) {
+      return monitor;
+    }
+
+    const started = makeConnectivityMonitor({
+      ownService: OWN_SERVICE,
+      onError: err => log.error('Error while watching the connectivity', err),
+    });
+    monitor = started;
+
+    const apply = (): void => {
+      const { status, settled } = started.current();
+      // Both at once, in this order: a watcher of the two must not see a
+      // settled state together with the status that was only a guess.
+      shownStatus.onStatus(status, settled);
+      isConnectivitySettled.value = settled;
+    };
+    apply();
+    started.watch(apply);
+
+    // A hidden window gets its timers held back - on a phone for as long as
+    // the app stays in the background - and the silence of a socket then
+    // proves nothing about the server.
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      onVisibilityChange();
+    }
+
+    return started;
+  }
 
   function initialize() {
-    if (stopWatch) {
-      return;
-    }
-    const connectivity = w3n.connectivity;
-    if (!connectivity) {
-      return;
-    }
-
-    stopWatch = connectivity.watch({
-      next: event => {
-        isNetworkKnown.value = true;
-        state.value = nextConnectivityState(state.value, event);
-      },
-      error: err => log.error('Error while watching the connectivity', err),
-    });
+    startWatching();
   }
 
   /**
    * Takes in what the background component learned from its own probe of the
-   * server. Needed besides the socket events: should the platform not restart
-   * the inbox socket after a graceful close, nothing else would ever tell that
-   * the server is out of reach.
+   * server. Needed besides the socket events: before any of them has come, and
+   * with a socket that went silent, nothing else tells whether the server can
+   * be reached.
    */
-  function reportServerReachability(reachability: boolean | ServerReachability): void {
+  function reportServerReachability(reachability: boolean | Reach): void {
     if (reachability === 'unknown') {
       return;
     }
-    const reachable = (reachability === true) || (reachability === 'up');
-    if (reachable) {
-      isNetworkKnown.value = true;
-    }
-    state.value = withServerReachability(state.value, reachable);
+    startWatching().reportServerReachability((reachability === true) || (reachability === 'up'));
   }
 
   function stopConnectivityCheck() {
-    stopWatch?.();
-    stopWatch = undefined;
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    monitor?.stop();
+    monitor = undefined;
+    shownStatus.stop();
   }
 
   return {

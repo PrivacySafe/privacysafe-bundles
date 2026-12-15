@@ -43,8 +43,7 @@ export type AvailableLanguage = 'en';
 
 /**
  * What the status line shows. 'online' means the user's mail server answers,
- * not only that the device has a network; see
- * src-main/common/utils/connectivity-status.ts.
+ * not only that the device has a network; see shared-libs/connectivity.ts.
  */
 export type ConnectivityStatus = 'offline' | 'server-unreachable' | 'online';
 

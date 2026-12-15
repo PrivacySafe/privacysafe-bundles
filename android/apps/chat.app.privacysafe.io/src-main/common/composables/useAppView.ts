@@ -14,7 +14,7 @@
  You should have received a copy of the GNU General Public License along with
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
-import { computed, defineAsyncComponent, inject, onBeforeMount, onBeforeUnmount, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, onBeforeMount, onBeforeUnmount, onScopeDispose, watch } from 'vue';
 import {
   DIALOGS_KEY,
   NOTIFICATIONS_KEY,
@@ -30,6 +30,7 @@ import { useChatsStore } from '@main/common/store/chats.store';
 import { useInitialize } from '@main/common/composables/useInitialize';
 import { useBackupRestore } from '@main/common/composables/useBackupRestore';
 import { useThemeSync } from '@main/common/composables/useThemeSync';
+import { makeConnectivityAnnouncer } from '@main/common/utils/connectivity-announcer';
 import { chatService } from '@main/common/services/external-services.ts';
 import { makeLogger } from '@shared/logger';
 import type { AppMenuAction } from '~/app.types';
@@ -82,19 +83,21 @@ export function useAppView() {
   /** Already translated: 'online', 'offline' or 'server unavailable'. */
   const connectivityStatusText = computed(() => t(`app.status.connected.${connectivityStatus.value}`));
 
-  // Only changes between two real readings are announced: the first reading
-  // replacing the initial guess is not news to the user.
+  // Which changes are told, and when: see connectivity-announcer.ts.
   const notifications = inject<NotificationsPlugin>(NOTIFICATIONS_KEY);
-  watch([connectivityStatus, isConnectivitySettled], ([val, isSettled], [oVal, wasSettled]) => {
-    if (!isSettled || !wasSettled || (val === oVal)) {
-      return;
-    }
+  const connectivityAnnouncer = makeConnectivityAnnouncer(val => {
     notifications?.$createNotice({
       type: (val === 'online') ? 'info' : 'warning',
       content: t(`app.info.status.${val}`),
       duration: 4000,
     });
   });
+  watch(
+    [connectivityStatus, isConnectivitySettled],
+    ([val, isSettled]) => connectivityAnnouncer.onStatus(val, isSettled),
+    { immediate: true },
+  );
+  onScopeDispose(() => connectivityAnnouncer.stop());
 
   async function openDashboard() {
     await w3n.shell!.openDashboard!();

@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 // The service's own probe of the user's mail server, for the status line of
-// the window (see src/common/utils/connectivity-status.ts).
+// the window (see shared/utils/connectivity.ts).
 //
 // Not inbox.listMsgs, though the catch-up scan makes that request anyway: the
 // platform swallows a failure to connect there and answers from its local
@@ -25,14 +25,21 @@
 // exception when it cannot.
 import { makeLogger } from '../../shared/utils/logger.ts';
 import type { InboxEmit } from '../services/inbox-service/events.ts';
+import { type ConnectivityMonitor, makeConnectivityMonitor } from '../../shared/utils/connectivity.ts';
 
 const log = makeLogger('ServerReachability');
 
 /**
  * How long the probe may take before the server counts as unreachable, rather
  * than holding the status for the platform's own network timeouts.
+ *
+ * Long enough to outlast one DNS resolver that does not answer: the pre-flight
+ * looks the address up anew every time, on Android only over DNS-over-HTTPS,
+ * and the platform gives each resolver 10s before it tries the next one. With
+ * 10s here a silent first resolver used up the whole probe, and the status
+ * line said "server unreachable" until the next ping of the socket.
  */
-export const SERVER_PROBE_TIMEOUT_MS = 10000;
+export const SERVER_PROBE_TIMEOUT_MS = 25000;
 
 /** How often the probe is repeated while the server stays out of reach. */
 export const SERVER_REPROBE_INTERVAL_MS = 60000;
@@ -101,4 +108,39 @@ export function watchServerReachability(
     }
   };
   void run();
+}
+
+/**
+ * Probes the server at once when the network comes back while the server
+ * counts as out of reach, rather than leaving it to the platform's inbox
+ * socket, which retries every 15s only, or to the reprobe of
+ * watchServerReachability, every 60s. With the storage socket back first, the
+ * window said "server unavailable" for all that time; the probe's
+ * server/reachability event ends it. Answers with the monitor, for the tests
+ * to stop it.
+ */
+export function probeServerWhenNetworkIsBack(ownAddr: string, emit: InboxEmit): ConnectivityMonitor {
+  const monitor = makeConnectivityMonitor({
+    ownService: 'inbox',
+    onError: err => log.error('Error while watching the connectivity', err),
+  });
+  let isProbing = false;
+
+  monitor.watch((now, prev) => {
+    if ((now.server !== 'down') || (now.network !== 'up') || (prev.network === 'up') || isProbing) {
+      return;
+    }
+    isProbing = true;
+    probeServerReachability(ownAddr, emit)
+      .then(reachable => {
+        if (reachable) {
+          monitor.reportServerReachability(true);
+        }
+      })
+      .finally(() => {
+        isProbing = false;
+      });
+  });
+
+  return monitor;
 }

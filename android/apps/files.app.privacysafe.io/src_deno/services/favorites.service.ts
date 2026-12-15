@@ -19,6 +19,7 @@ import type { FavoriteFolder, StorageEvent } from '../../shared/types/index.ts';
 import type { FavoritesService } from '../types.ts';
 import { SingleProc } from '../../shared/utils/processes/single.ts';
 import { checkServerConnection } from './sync-service.utils/check-server-connection.ts';
+import { storageMonitor } from './storage-monitor.ts';
 import { FAVORITES_DATA_FILE } from '../constants.ts';
 import { randomStr } from '../../shared/utils/random.ts';
 import { isIpcConnectionLost } from '../../shared/utils/ipc/ipc-connection-lost.ts';
@@ -89,7 +90,6 @@ export async function favoritesService({
   let favorites = {} as FavoritesData;
   // An empty list is a valid state; only the very first read comes from the file.
   let isLoaded = false;
-  let isServerConnectionAvailable = !!(await w3n.connectivity?.isOnline())?.startsWith('online');
 
   function emitFavoritesUpdate() {
     emitStorageEvent({
@@ -351,16 +351,14 @@ export async function favoritesService({
 
     watchFavoritesFile();
 
-    w3n.connectivity?.watch({
-      next: val => {
-        const { isOnline } = val;
-        if (isOnline !== isServerConnectionAvailable) {
-          isServerConnectionAvailable = isOnline;
-          if (isOnline) {
-            requestFavoritesSync();
-          }
-        }
-      },
+    // Synced again whenever the storage server is back, the first time
+    // included; the rounds run one at a time. isOnline of the platform's events
+    // is not read: since core 0.54.3 it merely repeats the event's type, and a
+    // ping of the mail server said "online" with the storage still away.
+    storageMonitor().watch((now, prev) => {
+      if ((now.server === 'up') && (prev.server !== 'up')) {
+        requestFavoritesSync();
+      }
     });
   }
 

@@ -363,6 +363,7 @@ export const fr = {
     reply_title: 'Message original',
     forward_title: 'Message transféré',
     attachments: {
+      not_on_device_offline: 'Pas de connexion au serveur. Certains fichiers ne sont pas encore sur cet appareil.',
       writing: {
         success: 'Les pièces jointes ont été enregistrées',
         error: 'Erreur lors de l’enregistrement des pièces jointes',
@@ -402,6 +403,7 @@ export const fr = {
       on_another_device:
         'Le fichier {fileName} a été joint depuis un autre de vos appareils et n’est pas disponible ici.',
       on_another_device_short: 'Sur un autre appareil',
+      not_on_device_offline: 'Pas de connexion au serveur. Le fichier n’est pas encore sur cet appareil.',
       loading: '{done} sur {total}',
       loading_cancel: 'Annuler',
       removing: {

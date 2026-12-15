@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-import { wrapFnOnAndroidSide } from "../runtime-ipc-via-ports";
+import { booleanValueType, wrapFnOnAndroidSide } from "../runtime-ipc-via-ports";
 import { components as pb } from "../../protos/components.proto";
 import { ProtoType } from "../../../platform/lib-common/protobuf-msg";
 
@@ -27,6 +27,7 @@ export async function startAndroidActivity(
   connectorId: string, appDomain: string, entrypoint: string
 ): Promise<void> {
   await startAndroidActivityFn(componentEntrypointArgsType.pack({ connectorId, appDomain, entrypoint }));
+  await whenAndroidActivityInitialized(connectorId);
 }
 
 const whenAndroidActivityInitializedFn = wrapFnOnAndroidSide('ui_whenAppActivityInitialized');
@@ -35,6 +36,12 @@ const connectorIdArgsType = ProtoType.for<ConnectorIdArgs>(pb.ConnectorIdArgs);
 
 export async function whenAndroidActivityInitialized(connectorId: string): Promise<void> {
   await whenAndroidActivityInitializedFn(connectorIdArgsType.pack({ connectorId }));
+}
+
+const uiHasVisibleTasksFn = wrapFnOnAndroidSide('ui_hasVisibleTasks');
+
+export async function uiHasVisibleTasks(): Promise<boolean> {
+  return booleanValueType.unpack(await uiHasVisibleTasksFn()).value;
 }
 
 const closeAndroidActivityFn = wrapFnOnAndroidSide('ui_closeAppActivity');

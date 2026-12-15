@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script lang="ts" setup>
-  import { computed, ref } from 'vue';
+  import { computed, ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { isFileImage, getFileExtension, isFileVideo, isFileAudio } from '@v1nt1248/3nclient-lib/utils';
   import { type Nullable, Ui3nButton, Ui3nIcon, Ui3nProgressCircular, Ui3nTooltip } from '@v1nt1248/3nclient-lib';
@@ -24,6 +24,11 @@
   import { THUMBNAIL_AUTO_PREVIEW_LIMIT } from '@shared/constants/attachment-limits';
   import { attachmentAvailabilityOf } from '@shared/utils/attachment-availability';
   import { SHARED_CONTACTS_FILE_EXT, sharedContactsCountOf } from '@/common/composables/useImportSharedContacts';
+  import { useConnectivityStatus } from '@common/composables/useConnectivityStatus';
+  import {
+    isIncomingAttachmentReadBlocked,
+    markIncomingAttachmentOnDevice,
+  } from '@common/composables/useIncomingAttachmentsOnDevice';
   import type { AttachmentInfo } from '@common/types';
 
   const props = defineProps<{
@@ -47,6 +52,7 @@
   const { t } = useI18n();
 
   const appStore = useAppStore();
+  const { connectivityStatus, isConnectivitySettled } = useConnectivityStatus();
 
   const isProcessing = ref(false);
   /** A thumbnail could not be created; the file may still be readable. */
@@ -142,6 +148,27 @@
   });
 
   const imageDataUrl = ref<Nullable<string>>(null);
+
+  /**
+   * The file of an incoming message is not on this device yet, and the server
+   * cannot be reached to fetch it: every button that reads it is disabled. A
+   * preview on the chip proves the opposite - making it read the whole file.
+   */
+  const isReadBlocked = computed(
+    () =>
+      !!props.isIncomingMessage &&
+      !imageDataUrl.value &&
+      isIncomingAttachmentReadBlocked({
+        msgId: props.msgId,
+        fileName: props.attachment.fileName,
+        status: connectivityStatus.value,
+        isSettled: isConnectivitySettled.value,
+      }),
+  );
+  const readBlockedTitle = computed(() => t('msg.attachment.not_on_device_offline'));
+  const actionIconColor = computed(() =>
+    isReadBlocked.value ? 'var(--color-icon-button-tritery-disabled)' : 'var(--color-icon-button-tritery-default)',
+  );
   const imageViewStyle = computed(() => {
     if (!imageDataUrl.value) {
       return '';
@@ -219,6 +246,9 @@
         targetSize: 128,
       });
       imageDataUrl.value = dataUrl;
+      if (dataUrl && props.isIncomingMessage) {
+        markIncomingAttachmentOnDevice(props.msgId, props.attachment.fileName);
+      }
       // A failed preview does not prove that the file is missing. Keep download
       // and external opening available so the file can still be used.
       isPreviewUnavailable.value = !dataUrl;
@@ -232,20 +262,40 @@
   }
 
   function downloadAttachment() {
-    if (!props.attachment.size) {
+    if (!props.attachment.size || isReadBlocked.value) {
       return;
     }
 
     emits('download', props.attachment);
   }
 
+  /** A small file gets its preview without being asked for. */
+  const isAutoPreviewDue = computed(
+    () =>
+      // Files on another device cannot supply thumbnail bytes here.
+      !isOnAnotherDevice.value &&
+      (props.attachment.size ?? 0) <= THUMBNAIL_AUTO_PREVIEW_LIMIT &&
+      !imageDataUrl.value &&
+      !isProcessing.value,
+  );
+
   // A preview already made is the cheapest case of all: nothing is read.
   if (props.cachedThumbnail) {
     imageDataUrl.value = props.cachedThumbnail;
-  } else if (!isOnAnotherDevice.value && (props.attachment.size ?? 0) <= THUMBNAIL_AUTO_PREVIEW_LIMIT) {
-    // Files on another device cannot supply thumbnail bytes here.
+    if (props.isIncomingMessage) {
+      markIncomingAttachmentOnDevice(props.msgId, props.attachment.fileName);
+    }
+  } else if (isAutoPreviewDue.value && !isReadBlocked.value) {
     makeThumbnail();
   }
+
+  // Without the server the preview of a file not on the device could not be
+  // made: it is made once the server is back.
+  watch(connectivityStatus, (status, prevStatus) => {
+    if ((status === 'online') && (prevStatus !== 'online') && isAutoPreviewDue.value) {
+      makeThumbnail();
+    }
+  });
 </script>
 
 <template>
@@ -345,7 +395,7 @@
            over nothing. -->
       <ui3n-tooltip
         v-if="isDownloadable"
-        :content="t('msg.content.tooltip.download')"
+        :content="isReadBlocked ? readBlockedTitle : t('msg.content.tooltip.download')"
         placement="top"
         position-strategy="fixed"
         max-content-width="160"
@@ -355,15 +405,15 @@
           color="color(from var(--color-bg-block-primary-default) srgb 75% 75% 75% / 0.5)"
           icon="outline-download-for-offline"
           icon-size="24"
-          icon-color="var(--color-icon-button-tritery-default)"
-          :disabled="isBroken"
+          :icon-color="actionIconColor"
+          :disabled="isBroken || isReadBlocked"
           @click.stop.prevent="downloadAttachment"
         />
       </ui3n-tooltip>
 
       <ui3n-tooltip
         v-if="isPreviewOnDemand"
-        :content="t('msg.content.tooltip.make_preview')"
+        :content="isReadBlocked ? readBlockedTitle : t('msg.content.tooltip.make_preview')"
         placement="top"
         position-strategy="fixed"
         max-content-width="180"
@@ -373,14 +423,15 @@
           color="color(from var(--color-bg-block-primary-default) srgb 75% 75% 75% / 0.5)"
           icon="outline-image"
           icon-size="24"
-          icon-color="var(--color-icon-button-tritery-default)"
+          :icon-color="actionIconColor"
+          :disabled="isReadBlocked"
           @click.stop.prevent="makeThumbnail"
         />
       </ui3n-tooltip>
 
       <ui3n-tooltip
         v-if="isViewAvailable"
-        :content="t('msg.content.tooltip.view')"
+        :content="isReadBlocked ? readBlockedTitle : t('msg.content.tooltip.view')"
         placement="top"
         position-strategy="fixed"
         max-content-width="160"
@@ -391,14 +442,19 @@
           color="color(from var(--color-bg-block-primary-default) srgb 75% 75% 75% / 0.5)"
           icon="outline-preview"
           icon-size="24"
-          icon-color="var(--color-icon-button-tritery-default)"
+          :icon-color="actionIconColor"
+          :disabled="isReadBlocked"
           @click.stop.prevent="emits('view', attachment)"
         />
       </ui3n-tooltip>
 
       <ui3n-tooltip
         v-if="isExternalOpenAvailable"
-        :content="t(isPreparingToOpen ? 'msg.attachment.opening.preparing' : 'msg.content.tooltip.open_external')"
+        :content="
+          isReadBlocked
+            ? readBlockedTitle
+            : t(isPreparingToOpen ? 'msg.attachment.opening.preparing' : 'msg.content.tooltip.open_external')
+        "
         placement="top"
         position-strategy="fixed"
         max-content-width="180"
@@ -408,15 +464,15 @@
           color="color(from var(--color-bg-block-primary-default) srgb 75% 75% 75% / 0.5)"
           icon="outline-folder-open"
           icon-size="24"
-          icon-color="var(--color-icon-button-tritery-default)"
-          :disabled="isPreparingToOpen"
+          :icon-color="actionIconColor"
+          :disabled="isPreparingToOpen || isReadBlocked"
           @click.stop.prevent="emits('open', attachment)"
         />
       </ui3n-tooltip>
 
       <ui3n-tooltip
         v-if="isImportAvailable"
-        :content="t('msg.content.tooltip.import_contacts')"
+        :content="isReadBlocked ? readBlockedTitle : t('msg.content.tooltip.import_contacts')"
         placement="top"
         position-strategy="fixed"
         max-content-width="160"
@@ -426,7 +482,8 @@
           color="color(from var(--color-bg-block-primary-default) srgb 75% 75% 75% / 0.5)"
           icon="outline-person-add"
           icon-size="24"
-          icon-color="var(--color-icon-button-tritery-default)"
+          :icon-color="actionIconColor"
+          :disabled="isReadBlocked"
           @click.stop.prevent="emits('import', attachment)"
         />
       </ui3n-tooltip>

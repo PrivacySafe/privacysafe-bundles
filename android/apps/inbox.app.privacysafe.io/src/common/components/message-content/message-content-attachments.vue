@@ -29,6 +29,11 @@
   import { useDownloadAttachments } from '@/common/composables/useDownloadAttachments';
   import { useOpenAttachments } from '@/common/composables/useOpenAttachments';
   import { useImportSharedContacts } from '@/common/composables/useImportSharedContacts';
+  import { useConnectivityStatus } from '@common/composables/useConnectivityStatus';
+  import {
+    isIncomingAttachmentReadBlocked,
+    markIncomingAttachmentOnDevice,
+  } from '@common/composables/useIncomingAttachmentsOnDevice';
   import type { AppGlobalEvents, AttachmentInfo, IncomingMessageView, OutgoingMessageView } from '@common/types';
   import MessageContentAttachment from './message-content-attachment.vue';
   import MessageViewAttachment from '@common/components/dialogs/view-attachment/view-attachment.vue';
@@ -44,6 +49,7 @@
   const log = makeLogger('MsgAttachments');
 
   const appStore = useAppStore();
+  const { connectivityStatus, isConnectivitySettled } = useConnectivityStatus();
 
   const isIncomingMessage = computed(() => hasIn(props.message, 'sender'));
 
@@ -97,6 +103,30 @@
   /** Previews of this message's attachments, by file name. */
   const thumbnails = ref<Record<string, string>>({});
 
+  /**
+   * Some file of this incoming message is not on this device yet, and the
+   * server cannot be reached to fetch it; see useIncomingAttachmentsOnDevice.
+   */
+  const isDownloadAllBlocked = computed(
+    () =>
+      isIncomingMessage.value &&
+      attachments.value.some(item =>
+        isIncomingAttachmentReadBlocked({
+          msgId: props.message.msgId,
+          fileName: item.fileName,
+          status: connectivityStatus.value,
+          isSettled: isConnectivitySettled.value,
+        }),
+      ),
+  );
+
+  /** Making a preview read the whole file, which the platform keeps on this device. */
+  function markOnDevice(msgId: string, fileNames: string[]) {
+    if (isIncomingMessage.value) {
+      fileNames.forEach(fileName => markIncomingAttachmentOnDevice(msgId, fileName));
+    }
+  }
+
   // Asked for here rather than in each chip: one call for the message instead of
   // one per attachment.
   async function loadThumbnails(msgId: string) {
@@ -104,10 +134,12 @@
       log.error(`Failed to read cached previews of the message ${msgId}`, err);
       return {};
     });
+    markOnDevice(msgId, Object.keys(thumbnails.value));
   }
 
   function onThumbnailMade({ fileName, dataUrl }: { fileName: string; dataUrl: string }) {
     thumbnails.value = { ...thumbnails.value, [fileName]: dataUrl };
+    markOnDevice(props.message.msgId, [fileName]);
     inboxSrv
       .saveThumbnail(props.message.msgId, fileName, dataUrl)
       .catch(err => log.error(`Failed to keep the preview of '${fileName}'`, err));
@@ -194,9 +226,10 @@
     <!-- Hidden rather than disabled when there is nothing here to save, for the
          same reason as the per-file button: a disabled icon button barely looks
          disabled, and its tooltip pops up anyway. Same shape the `readonly` case
-         already uses. -->
+         already uses. Without the server it stays, disabled and drawn so, with
+         a tooltip that says why: the files are there, only not yet here. -->
     <ui3n-tooltip
-      :content="t('msg.content.tooltip.download_all')"
+      :content="isDownloadAllBlocked ? t('msg.attachments.not_on_device_offline') : t('msg.content.tooltip.download_all')"
       position-strategy="fixed"
       placement="top-end"
       :disabled="readonly || noneAvailable"
@@ -206,8 +239,13 @@
         type="icon"
         color="var(--color-bg-block-primary-default)"
         icon="outline-download-for-offline"
-        icon-color="var(--color-icon-button-secondary-default)"
+        :icon-color="
+          isDownloadAllBlocked
+            ? 'var(--color-icon-button-secondary-disabled)'
+            : 'var(--color-icon-button-secondary-default)'
+        "
         icon-size="24"
+        :disabled="isDownloadAllBlocked"
         :class="$style.downloadAll"
         @click.stop.prevent="downloadAll(message.attachmentsInfo || [])"
       />

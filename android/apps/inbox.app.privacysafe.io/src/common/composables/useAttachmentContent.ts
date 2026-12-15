@@ -18,6 +18,7 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { getFileExtension, mimeTypes } from '@v1nt1248/3nclient-lib/utils';
 import { getFileByInfoFromMsg } from '@common/utils/files';
 import { attachmentAvailabilityOf } from '@shared/utils/attachment-availability';
+import { markIncomingAttachmentOnDevice } from '@common/composables/useIncomingAttachmentsOnDevice';
 import {
   readFileWithProgress,
   type OnReadProgress,
@@ -109,7 +110,13 @@ export function useAttachmentContent({
   /** The whole file. Undefined when cancelled or there was nothing to read. */
   function loadBytes(): Promise<Uint8Array | undefined> {
     return withRead((file, onProgress, signal) => readFileWithProgress(file, onProgress, signal)).then(
-      bytes => bytes ?? undefined,
+      bytes => {
+        // Read whole, so the platform keeps it on this device.
+        if (bytes && incomingMsgId) {
+          markIncomingAttachmentOnDevice(incomingMsgId, item.fileName);
+        }
+        return bytes ?? undefined;
+      },
     );
   }
 

@@ -33,7 +33,7 @@ import { handleImagesFolderSyncStatus } from './utils/handle-images-folder-sync-
 import { handleDbFileSyncStatus } from './utils/handle-db-file-sync-status.ts';
 import { prepareSyncedRoot } from './utils/prepare-synced-root.ts';
 import { resolveRootFolderConflict } from './utils/resolve-root-folder-conflict.ts';
-import { waitForOnline, watchStorageReconnection } from './utils/storage-connection.ts';
+import { askServerWhenNetworkIsBack, waitForOnline, watchStorageReconnection } from './utils/storage-connection.ts';
 import { startConvergenceWatchdog } from './utils/convergence-watchdog.ts';
 import { makeDateReminders, type ReminderState } from './utils/date-reminders.ts';
 import { readUiLanguage, reminderNotificationOpts } from './utils/reminder-notifications.ts';
@@ -1014,6 +1014,7 @@ async function contactsDenoSrv(): Promise<ContactsDenoSrv> {
   watchStorageReconnection(() => {
     void initialSyncProcess();
   });
+  askServerWhenNetworkIsBack(() => checkServerConnection(fs, { emitStorageEvent }));
 
   // TEMPORARY: covers an upload that the platform abandons without telling
   // anyone - there is no failure event in UploadEvent, and startUpload's

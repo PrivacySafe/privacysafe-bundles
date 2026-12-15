@@ -2,7 +2,7 @@ strictDepBuilds: false
 
 allowBuilds:
   '@parcel/watcher': true
-  core-js-pure: set this to true or false
+  core-js-pure: false
   electron: true
   esbuild: true
   vue-demi: true
@@ -23,10 +23,14 @@ minimumReleaseAgeExclude:
   - '@vueuse/core@15.1.0'
   - '@vueuse/metadata@15.1.0'
   - '@vueuse/shared@15.1.0'
+  - prettier@3.10.3
+  - vite@8.4.3
 
-# rolldown 1.2.18 dies with "Illegal instruction" on the CI runner's CPU
-# (Intel Xeon E5504, Nehalem: no AVX). 1.2.16 builds there (chat.app); vite is
-# held at 8.3.6, the last one that asks for it (~1.2.16) - without the override
-# pnpm would still take 1.2.18, which the range allows.
+# rolldown 1.2.18 died with "Illegal instruction" on the CI runner's CPU
+# (Intel Xeon E5504, Nehalem: no AVX), and was held at 1.2.16 for it, with
+# vite at 8.3.x. vite 8.4 asks for rolldown ~1.4 and does not build with 1.2.16
+# at all ("Missing field optimizeModulePreloadRelativePaths"). Trying 1.4.0
+# on the runner; should it die there too, go back to rolldown 1.2.16 with
+# vite 8.3.8. Pinned rather than left to vite's range, to know what was tried.
 overrides:
-  rolldown: 1.2.16
+  rolldown: 1.4.0

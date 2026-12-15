@@ -21,6 +21,7 @@ import app.privacysafe.jsengine.InjectedSyncHandler
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromByteArray
+import kotlinx.serialization.encodeToByteArray
 import kotlinx.serialization.protobuf.ProtoBuf
 
 typealias StartActivityOp = (connectorId: String, appDomain: String, entrypoint: String) -> Unit
@@ -58,6 +59,19 @@ class UIWhenAppActivityInitialized (
 
 	@Serializable
 	data class ConnectorIdArgs(val connectorId: String)
+
+}
+
+typealias UIHasVisibleTasksOp = () -> Boolean
+
+class UIHasVisibleTasks (
+	private val fn: UIHasVisibleTasksOp
+) : InjectedSyncHandler("ui_hasVisibleTasks") {
+
+	@OptIn(ExperimentalSerializationApi::class)
+	override fun call(argsBytes: ByteArray): ByteArray {
+		return ProtoBuf.encodeToByteArray(BooleanValue(fn()))
+	}
 
 }
 

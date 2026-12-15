@@ -28,6 +28,7 @@ import { useBackupRestore } from '@common/composables/useBackupRestore';
 import { useCreateMsgActions } from '@common/composables/useCreateMsgActions';
 import { useForceRefreshData } from '@common/composables/useForceRefreshData';
 import { reportServerReachability, useConnectivityStatus } from '@common/composables/useConnectivityStatus';
+import { makeConnectivityAnnouncer } from '@common/utils/connectivity-announcer';
 import { inboxSrv } from '@common/services/services-provider';
 import { SingleProc } from '@shared/utils/processes/single';
 import { makeLogger } from '@shared/utils/logger';
@@ -111,18 +112,19 @@ export function useAppPage(mobileMode?: boolean) {
   const { connectivityStatus, isConnectivitySettled } = useConnectivityStatus();
   const connectivityStatusText = computed(() => t(`app.status.connected.${connectivityStatus.value}`));
 
-  // Only changes between two real readings are announced: the first reading
-  // replacing the initial guess is not news to the user.
-  watch([connectivityStatus, isConnectivitySettled], ([val, isSettled], [oVal, wasSettled]) => {
-    if (!isSettled || !wasSettled || (val === oVal)) {
-      return;
-    }
+  // Which changes are told, and when: see connectivity-announcer.ts.
+  const connectivityAnnouncer = makeConnectivityAnnouncer(val => {
     $notifications?.$createNotice({
       type: (val === 'online') ? 'info' : 'warning',
       content: t(`app.info.status.${val}`),
       duration: 4000,
     });
   });
+  watch(
+    [connectivityStatus, isConnectivitySettled],
+    ([val, isSettled]) => connectivityAnnouncer.onStatus(val, isSettled),
+    { immediate: true },
+  );
 
   const updatesQueue: InboxUpdateEvent[] = [];
   const updatesProc = new SingleProc();
@@ -469,6 +471,7 @@ export function useAppPage(mobileMode?: boolean) {
   });
 
   onBeforeUnmount(() => {
+    connectivityAnnouncer.stop();
     unsub.value && unsub.value();
     unsubWatch.value && unsubWatch.value();
     unsubStartup.value && unsubStartup.value();

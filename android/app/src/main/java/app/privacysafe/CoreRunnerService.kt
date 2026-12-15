@@ -21,12 +21,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Binder
-import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import androidx.annotation.RequiresApi
 import app.privacysafe.jsengine.AppGUIComponent
 import app.privacysafe.jsengine.JSRunner
 import app.privacysafe.jsengine.caps.CloseActivityOp
@@ -46,6 +44,8 @@ import kotlin.system.exitProcess
 import androidx.core.net.toUri
 import app.privacysafe.jsengine.JSRunner.AppGUIComponentConnector
 import app.privacysafe.jsengine.caps.StopJSEngineComponentOp
+import app.privacysafe.jsengine.caps.UIHasVisibleTasks
+import app.privacysafe.jsengine.caps.UIHasVisibleTasksOp
 import app.privacysafe.jsengine.caps.WhenActivityInitializedOp
 import app.privacysafe.utils.Bundled
 import app.privacysafe.utils.Permission
@@ -266,13 +266,6 @@ class CoreRunnerService : Service() {
 		val indicator = connectivityIndicator
 
 		val startAndroidActivity: StartActivityOp = fun (connectorId, appDomain, entrypoint) {
-			if (!hasVisibleTasks() && !notifications.appHasNotifications(appDomain)) {
-
-				// TODO app manifest will also tell is it is ok to make bubble/notification
-
-				throw Exception("All tasks are in background, and starting from notification isn't implemented, yet")
-			}
-
 			jsrunner.makeAppGUIComponent(connectorId, appDomain, entrypoint)
 
 			// TODO these should be based on app manifest
@@ -290,7 +283,11 @@ class CoreRunnerService : Service() {
 		}
 
 		val whenActivityInitialized: WhenActivityInitializedOp = { connectorId ->
-			getAppGUIComponentOrThrow(connectorId).whenConnected()
+			getAppGUIComponentOrThrow(connectorId).ensureActivityConnected()
+		}
+
+		val uiHasVisibleTasks: UIHasVisibleTasksOp = {
+			hasVisibleTasks()
 		}
 
 		val closeActivity: CloseActivityOp = { connectorId ->
@@ -305,16 +302,8 @@ class CoreRunnerService : Service() {
 			}
 		}
 
-		val focusActivity: FocusActivityOp = fun (connectorId) {
-			val component = getAppGUIComponentOrThrow(connectorId)
-			if (hasVisibleTasks() || notifications.appHasNotifications(component.appDomain)) {
-				component.focusActivity()
-			} else {
-
-				// TODO app manifest will also tell is it is ok to make bubble/notification
-
-				throw Exception("All tasks are in background, and focusing from notification isn't implemented, yet")
-			}
+		val focusActivity: FocusActivityOp = { connectorId ->
+			getAppGUIComponentOrThrow(connectorId).focusActivity()
 		}
 
 		val showSystemErrorBox: ShowSystemErrorBoxOp = { title, content ->

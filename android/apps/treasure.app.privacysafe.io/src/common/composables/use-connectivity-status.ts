@@ -17,82 +17,88 @@ this program. If not, see <http://www.gnu.org/licenses/>.
 // One state per window, shared by everything in it that shows or acts on the
 // connection: the status line in the toolbar and the sync indicator of every
 // record read the same state instead of each subscribing on its own.
-import { computed, ref } from 'vue';
+//
+// A thin layer over the connectivity monitor (shared/utils/connectivity.ts),
+// which alone talks to the platform: this file only turns its snapshots into
+// refs, and tells it when the window is hidden.
+import { ref } from 'vue';
 import type { ConnectivityStatus } from '@shared/@types';
-import {
-  type ConnectivityState,
-  type ServerReachability,
-  nextConnectivityState,
-  toConnectivityStatus,
-  withServerReachability,
-} from '@/common/utils/connectivity-status';
+import { type ConnectivityMonitor, type Reach, makeConnectivityMonitor } from '@shared/utils/connectivity';
 import { makeLogger } from '@shared/logger';
+import { makeShownStatus } from '@/common/utils/connectivity-announcer';
 
 const log = makeLogger('Connectivity');
 
-const state = ref<ConnectivityState>({ network: false, server: 'unknown' });
+/** How the platform names the service this app depends on. */
+const OWN_SERVICE = 'storage';
 
-/** Set once the platform has said whether the device has a network at all. */
-const isNetworkKnown = ref(false);
-
-const connectivityStatus = computed<ConnectivityStatus>(() => toConnectivityStatus(state.value));
+const connectivityStatus = ref<ConnectivityStatus>('offline');
 
 /**
- * Both halves of the state come from evidence rather than from defaults. Until
- * then the status is shown, but changes of it are not announced: going from
- * the initial guess to the first real reading is not news to the user.
+ * There has been evidence about the server. Until then the status is shown,
+ * but changes of it are not announced: going from the initial guess to the
+ * first real reading is not news to the user.
  */
-const isConnectivitySettled = computed(() => isNetworkKnown.value && (state.value.server !== 'unknown'));
+const isConnectivitySettled = ref(false);
 
-let isWatching = false;
+let monitor: ConnectivityMonitor | undefined;
 
-function startWatching(): void {
-  if (isWatching) {
-    return;
+// "Server unavailable" on the way from offline to online is held back; see
+// connectivity-announcer.ts.
+const shownStatus = makeShownStatus(status => {
+  connectivityStatus.value = status;
+});
+
+function onVisibilityChange(): void {
+  if (document.hidden) {
+    monitor?.suspend();
+  } else {
+    monitor?.resume();
   }
-  isWatching = true;
+}
 
-  const connectivity = w3n.connectivity;
-  if (!connectivity) {
-    return;
+function startWatching(): ConnectivityMonitor {
+  if (monitor) {
+    return monitor;
   }
 
-  connectivity.isOnline()
-    .then(assessment => {
-      // An event may have come first, and it is the fresher reading.
-      if (!isNetworkKnown.value) {
-        isNetworkKnown.value = true;
-        state.value = { ...state.value, network: assessment === 'online_80%' };
-      }
-    })
-    .catch(() => undefined);
-
-  connectivity.watch({
-    next: event => {
-      isNetworkKnown.value = true;
-      state.value = nextConnectivityState(state.value, event);
-    },
-    error: err => {
-      log.error('Error while watching the connectivity', err);
-    },
+  monitor = makeConnectivityMonitor({
+    ownService: OWN_SERVICE,
+    onError: err => log.error('Error while watching the connectivity', err),
   });
+
+  const apply = (): void => {
+    const { status, settled } = monitor!.current();
+    // Both at once, in this order: a watcher of the two must not see a settled
+    // state together with the status that was only a guess.
+    shownStatus.onStatus(status, settled);
+    isConnectivitySettled.value = settled;
+  };
+  apply();
+  monitor.watch(apply);
+
+  // A hidden window gets its timers held back - on a phone for as long as the
+  // app stays in the background - and the silence of a socket then proves
+  // nothing about the server.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    onVisibilityChange();
+  }
+
+  return monitor;
 }
 
 /**
  * Takes in what the treasure service learned from its own request to the
- * storage server. Needed besides the socket events: the platform does not
- * restart the storage socket after a graceful close, and then nothing else
- * would ever tell that the server is out of reach.
+ * storage server. Needed besides the socket events: before any of them has
+ * come, and with a socket that went silent, nothing else tells whether the
+ * server can be reached.
  */
-export function reportServerReachability(reachability: boolean | ServerReachability): void {
+export function reportServerReachability(reachability: boolean | Reach): void {
   if (reachability === 'unknown') {
     return;
   }
-  const reachable = (reachability === true) || (reachability === 'up');
-  if (reachable) {
-    isNetworkKnown.value = true;
-  }
-  state.value = withServerReachability(state.value, reachable);
+  startWatching().reportServerReachability((reachability === true) || (reachability === 'up'));
 }
 
 export function useConnectivityStatus() {

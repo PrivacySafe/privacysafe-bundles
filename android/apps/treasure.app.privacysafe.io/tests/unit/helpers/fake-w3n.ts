@@ -24,6 +24,7 @@ export interface FakeW3nOpts {
 }
 
 export function installFakeW3n(opts: FakeW3nOpts = {}) {
+  const connectivityObservers: web3n.Observer<web3n.connectivity.ConnectivityEvent>[] = [];
   const w3n = {
     myVersion: vi.fn(async () => opts.appVersion ?? '0.0.0-test'),
     closeSelf: vi.fn(),
@@ -49,6 +50,15 @@ export function installFakeW3n(opts: FakeW3nOpts = {}) {
     },
     connectivity: {
       isOnline: vi.fn(async () => 'online_80%'),
+      watch: vi.fn((obs: web3n.Observer<web3n.connectivity.ConnectivityEvent>) => {
+        connectivityObservers.push(obs);
+        return () => {
+          const i = connectivityObservers.indexOf(obs);
+          if (i >= 0) {
+            connectivityObservers.splice(i, 1);
+          }
+        };
+      }),
     },
   };
 
@@ -56,6 +66,12 @@ export function installFakeW3n(opts: FakeW3nOpts = {}) {
 
   return {
     w3n,
+    connectivityObservers,
+    emitConnectivity(event: Partial<web3n.connectivity.ConnectivityEvent>) {
+      for (const obs of [...connectivityObservers]) {
+        obs.next?.({ isOnline: false, ...event } as web3n.connectivity.ConnectivityEvent);
+      }
+    },
     /** Makes the open dialog answer a file holding these bytes, or nothing. */
     openDialogAnswering(bytes: Uint8Array | null) {
       w3n.shell.fileDialogs.openFileDialog.mockResolvedValue(

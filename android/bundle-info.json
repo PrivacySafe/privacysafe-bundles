@@ -1,20 +1,20 @@
 {
   "type": "android",
-  "platform": "0.27.3",
+  "platform": "0.27.4",
   "apps": {
     "launcher.app.privacysafe.io": "0.11.51",
     "startup.app.privacysafe.io": "0.10.15"
   },
   "app-packs": {
-    "chat.app.privacysafe.io": "0.12.60",
-    "contacts.app.privacysafe.io": "0.8.57",
-    "files.app.privacysafe.io": "0.8.28",
-    "inbox.app.privacysafe.io": "0.3.59",
-    "treasure.app.privacysafe.io": "0.2.16"
+    "chat.app.privacysafe.io": "0.12.61",
+    "contacts.app.privacysafe.io": "0.8.61",
+    "files.app.privacysafe.io": "0.8.30",
+    "inbox.app.privacysafe.io": "0.3.62",
+    "treasure.app.privacysafe.io": "0.2.18"
   },
   "date": "26.12",
-  "buildNum": 22,
-  "bundleId": "26.12-0.27.3.22",
-  "versionCode": 12612022,
-  "versionName": "26.12-0.27.3.22"
+  "buildNum": 23,
+  "bundleId": "26.12-0.27.4.23",
+  "versionCode": 12612023,
+  "versionName": "26.12-0.27.4.23"
 }

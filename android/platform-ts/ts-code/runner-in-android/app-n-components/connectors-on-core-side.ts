@@ -108,6 +108,7 @@ export class ConnectorsAndComponents {
 	connectW3N(coreW3N: W3N): {
 		connectorId: string;
 		setComponent: (c: ComponentForAndroidAccess) => void;
+		disconnect: () => void;
 	} {
 		const { connectorId, coreSide } = this.makeCoreSideConnector();
 		exposeW3N(
@@ -124,6 +125,9 @@ export class ConnectorsAndComponents {
 				} else {
 					throw new Error(`Connector not found for id ${c.connectorId}`);
 				}
+			},
+			disconnect: () => {
+				this.disconnectAndRemove(connectorId);
 			}
 		};
 	}

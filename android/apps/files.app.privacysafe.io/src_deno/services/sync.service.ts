@@ -31,6 +31,7 @@ import { formatPath } from '../../shared/utils/various.ts';
 import { SingleProc } from '../../shared/utils/processes/single.ts';
 import { AUTOMATIC_DOWNLOAD_FILE_LIMIT_SIZE } from '../../shared/constants/index.ts';
 import { checkServerConnection } from './sync-service.utils/check-server-connection.ts';
+import { storageMonitor } from './storage-monitor.ts';
 import { isUploadingNewVersion, syncUpload } from './sync-service.utils/sync-upload.ts';
 import { isIpcConnectionLost } from '../../shared/utils/ipc/ipc-connection-lost.ts';
 import { syncAdopt } from './sync-service.utils/sync-adopt.ts';
@@ -51,6 +52,9 @@ const FAILED_ITEM_RETRY_DELAY = 10 * 60 * 1000;
 // The platform reports only a successful end of an upload ('upload-done'); a failed upload
 // gives no event (platform report 4, P14). Running uploads are checked by status this often.
 const RUNNING_UPLOADS_CHECK_INTERVAL = 15 * 1000;
+
+/** How often the server is asked while the connection counts as lost. */
+export const SERVER_RECHECK_INTERVAL_MS = 30 * 1000;
 /**
  * Checks of the uploads behind links after an 'upload-done' event: the event
  * comes slightly before the completion is recorded in the status.
@@ -81,8 +85,10 @@ export async function syncService({
   let processingGeneration = 0;
   /*
    Known connection state: checked by a server request once at the start, then
-   kept up to date by the connectivity watcher and by connection errors of sync
-   calls. Queue steps read it instead of asking the server for every item.
+   kept up to date by the storage monitor (the events of the storage socket),
+   by connection errors of sync calls, and - while it is false - by a request
+   to the server every SERVER_RECHECK_INTERVAL_MS. Queue steps read it instead
+   of asking the server for every item.
   */
   let isServerConnectionAvailable = false;
   let isInitialScanDone = false;
@@ -640,6 +646,10 @@ export async function syncService({
         // not a failure of this item: the pass resumes when the connection is back
         isServerConnectionAvailable = false;
         abortProcessing('Connection lost during synchronization');
+        // Not taken by the monitor while the storage socket is alive: then the
+        // recheck brings the queue back.
+        storageMonitor().reportServerReachability(false);
+        scheduleServerRecheck();
         return 'break';
       }
 
@@ -1236,6 +1246,74 @@ export async function syncService({
     }
   }
 
+  function onServerAnswering(): void {
+    stopServerRecheck();
+    if (isServerConnectionAvailable) {
+      return;
+    }
+    isServerConnectionAvailable = true;
+    emitStorageEvent({ event: 'connectivity:change', payload: { isOnline: true } });
+    if (!isInitialScanDone) {
+      initialScan().catch(err => log.error('Error while scanning for unsynced changes. ', err));
+    } else if (syncQueue.size > 0) {
+      planSync(100);
+    }
+  }
+
+  function onServerLost(reason: string): void {
+    if (isServerConnectionAvailable) {
+      isServerConnectionAvailable = false;
+      emitStorageEvent({ event: 'connectivity:change', payload: { isOnline: false } });
+      abortProcessing(reason);
+    }
+    scheduleServerRecheck();
+  }
+
+  /*
+   While the connection counts as lost, the server is asked every
+   SERVER_RECHECK_INTERVAL_MS, one request at a time. The storage socket may
+   be alive while a sync call failed to connect, and then no change of its
+   state would ever bring the queue back; on platforms before core 0.54.3 the
+   socket was not restarted after a graceful close at all.
+  */
+  let serverRecheckTimer: ReturnType<typeof setTimeout> | null = null;
+  let isRecheckingServer = false;
+
+  function scheduleServerRecheck(): void {
+    if (serverRecheckTimer || isServerConnectionAvailable) {
+      return;
+    }
+    serverRecheckTimer = setTimeout(() => {
+      serverRecheckTimer = null;
+      void recheckServer();
+    }, SERVER_RECHECK_INTERVAL_MS);
+  }
+
+  function stopServerRecheck(): void {
+    if (serverRecheckTimer) {
+      clearTimeout(serverRecheckTimer);
+      serverRecheckTimer = null;
+    }
+  }
+
+  async function recheckServer(): Promise<void> {
+    if (isRecheckingServer || isServerConnectionAvailable) {
+      return;
+    }
+    isRecheckingServer = true;
+    try {
+      const isAnswering = await checkServerConnection(userSyncedFs);
+      storageMonitor().reportServerReachability(isAnswering);
+      if (isAnswering) {
+        // the monitor may have been 'up' all along, and then tells no change
+        onServerAnswering();
+      }
+    } finally {
+      isRecheckingServer = false;
+      scheduleServerRecheck();
+    }
+  }
+
   async function initialize() {
     log.info(`🌼 SYNC SERVICE INITIALIZATION HAS STARTED 🌼`);
     const doesSyncQueueFileExist = await appLocalFs.checkFilePresence(SYNC_QUEUE_DATA_FILE);
@@ -1255,34 +1333,35 @@ export async function syncService({
       }
     }
 
+    const monitor = storageMonitor();
     isServerConnectionAvailable = await checkServerConnection(userSyncedFs);
+    monitor.reportServerReachability(isServerConnectionAvailable);
     if (isServerConnectionAvailable) {
       await initialScan().catch(err => log.error('Error while scanning for unsynced changes. ', err));
+    } else {
+      scheduleServerRecheck();
     }
 
-    w3n.connectivity?.watch({
-      next: async val => {
-        const { isOnline } = val;
-
-        if (isOnline !== isServerConnectionAvailable) {
-          isServerConnectionAvailable = isOnline;
-          emitStorageEvent({
-            event: 'connectivity:change',
-            payload: { isOnline },
-          });
-
-          if (isOnline && !isInitialScanDone) {
-            initialScan().catch(err => log.error('Error while scanning for unsynced changes. ', err));
-          } else if (isOnline && syncQueue.size > 0) {
-            planSync(100);
-          }
-
-          if (!isOnline) {
-            abortProcessing('Connection lost (watcher)');
-          }
+    // Acts on a change of the storage server's state only: the repeated
+    // 'disconnected' of a socket that cannot reconnect, and every event of the
+    // inbox socket, leave the queue alone. isOnline of an event is not read:
+    // since core 0.54.3 it merely repeats the event's type, for either socket.
+    monitor.watch((now, prev) => {
+      if (now.server === 'up') {
+        onServerAnswering();
+      } else if (now.server === 'down') {
+        onServerLost('Connection lost (watcher)');
+        // The network is back, and the storage socket retries every 15s only:
+        // the server is asked at once rather than waited for.
+        if ((now.network === 'up') && (prev.network !== 'up')) {
+          void recheckServer();
         }
-      },
+      }
     });
+    // The socket may have spoken while the first request was on its way.
+    if (monitor.current().server === 'up') {
+      onServerAnswering();
+    }
 
     watchSyncedTree();
 

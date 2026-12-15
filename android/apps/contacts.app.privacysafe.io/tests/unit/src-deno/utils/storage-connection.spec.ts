@@ -15,16 +15,29 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { waitForOnline, watchStorageReconnection, withTimeout } from '@deno/utils/storage-connection.ts';
+import {
+  askServerWhenNetworkIsBack,
+  stopStorageMonitor,
+  waitForOnline,
+  watchStorageReconnection,
+  withTimeout,
+} from '@deno/utils/storage-connection.ts';
 import { installFakeW3n } from '../../helpers/fake-w3n.ts';
 
 const TIMEOUT_MS = 60000;
 
-/** A storage websocket event of the given kind, as the platform reports it. */
-function storageWsEvent(
-  type: 'connected' | 'heartbeat' | 'heartbeat-skip' | 'disconnected', isOnline = true,
-) {
-  return { isOnline, wsEvent: { service: 'storage' as const, type } };
+/**
+ * An event of a socket as the platform reports it since core 0.54.3: isOnline
+ * only repeats the type of the event.
+ */
+function wsEvent(service: 'storage' | 'inbox', type: 'connected' | 'ping' | 'disconnected') {
+  return { isOnline: (type !== 'disconnected'), wsEvent: { service, type } };
+}
+
+/** An event of the storage socket as older platforms reported it. */
+function oldStorageWsEvent(type: 'heartbeat' | 'heartbeat-skip' | 'disconnected', isOnline = true) {
+  return { isOnline, wsEvent: { service: 'storage' as const, type } } as unknown as
+    web3n.connectivity.ConnectivityEvent;
 }
 
 let w3n: ReturnType<typeof installFakeW3n>;
@@ -35,6 +48,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopStorageMonitor();
   vi.useRealTimers();
   w3n.uninstall();
   vi.restoreAllMocks();
@@ -42,7 +56,7 @@ afterEach(() => {
 
 describe('waitForOnline', () => {
 
-  it('resolves as soon as the platform reports the device online', async () => {
+  it('resolves as soon as the storage socket shows the server answering', async () => {
     let isResolved = false;
     const wait = waitForOnline({ timeoutMs: TIMEOUT_MS }).then(() => {
       isResolved = true;
@@ -51,23 +65,37 @@ describe('waitForOnline', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(isResolved).toBe(false);
 
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
     await wait;
 
     expect(isResolved).toBe(true);
   });
 
-  // Offline ticks arrive every 30s from the platform's own interval, and they
-  // must not be read as "carry on".
-  it('keeps waiting while the events say offline', async () => {
+  // Since core 0.54.3 isOnline of an event repeats its type, so a ping of the
+  // mail server says "online" with the storage server still away.
+  it('keeps waiting on events of the inbox socket', async () => {
     let isResolved = false;
     void waitForOnline({ timeoutMs: TIMEOUT_MS }).then(() => {
       isResolved = true;
     });
 
     await vi.advanceTimersByTimeAsync(0);
-    w3n.emitConnectivity({ isOnline: false });
-    w3n.emitConnectivity({ isOnline: false });
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    w3n.emitConnectivity(wsEvent('inbox', 'connected'));
+    await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+
+    expect(isResolved).toBe(false);
+  });
+
+  it('keeps waiting while the storage socket stays broken', async () => {
+    let isResolved = false;
+    void waitForOnline({ timeoutMs: TIMEOUT_MS }).then(() => {
+      isResolved = true;
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
 
     expect(isResolved).toBe(false);
@@ -89,16 +117,16 @@ describe('waitForOnline', () => {
 
   // The caller needs to tell "still offline" from "online, and the storage is
   // still refusing to work" - only the second is worth telling the user about.
-  it('reports that the device was seen online', async () => {
+  it('reports that the server was seen answering', async () => {
     const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
 
     await vi.advanceTimersByTimeAsync(0);
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
 
     expect(await wait).toBe(true);
   });
 
-  it('reports a timeout as not seen online', async () => {
+  it('reports a timeout as not seen answering', async () => {
     const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
 
     await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
@@ -106,7 +134,19 @@ describe('waitForOnline', () => {
     expect(await wait).toBe(false);
   });
 
-  it('reports offline events as not seen online', async () => {
+  // Older platforms tell the device's network in ticks without a socket event,
+  // and that is all they tell about a socket they do not restart.
+  it('takes a tick of an older platform saying online for a sign', async () => {
+    const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
+
+    await vi.advanceTimersByTimeAsync(0);
+    w3n.emitConnectivity({ isOnline: false });
+    w3n.emitConnectivity({ isOnline: true });
+
+    expect(await wait).toBe(true);
+  });
+
+  it('reports offline ticks as not seen answering', async () => {
     const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
 
     await vi.advanceTimersByTimeAsync(0);
@@ -116,25 +156,19 @@ describe('waitForOnline', () => {
     expect(await wait).toBe(false);
   });
 
-  it('unsubscribes after resolving on an event', async () => {
-    const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
-
+  // One subscription for the process, whatever the number of waits.
+  it('does not subscribe to the platform anew for every wait', async () => {
+    const first = waitForOnline({ timeoutMs: TIMEOUT_MS });
+    const second = waitForOnline({ timeoutMs: TIMEOUT_MS });
     await vi.advanceTimersByTimeAsync(0);
     expect(w3n.connectivityObservers).toHaveLength(1);
 
-    w3n.emitConnectivity({ isOnline: true });
-    await wait;
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
 
-    expect(w3n.connectivityObservers).toHaveLength(0);
-  });
-
-  it('unsubscribes after resolving on the timeout', async () => {
-    const wait = waitForOnline({ timeoutMs: TIMEOUT_MS });
-
-    await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
-    await wait;
-
-    expect(w3n.connectivityObservers).toHaveLength(0);
+    void waitForOnline({ timeoutMs: TIMEOUT_MS });
+    expect(w3n.connectivityObservers).toHaveLength(1);
   });
 
   it('ends the wait when the connectivity stream itself fails', async () => {
@@ -144,9 +178,8 @@ describe('waitForOnline', () => {
     for (const obs of [...w3n.connectivityObservers]) {
       obs.error?.(new Error('watch is broken'));
     }
-    await wait;
 
-    expect(w3n.connectivityObservers).toHaveLength(0);
+    expect(await wait).toBe(false);
   });
 
   it('falls back to plain waiting without the connectivity cap', async () => {
@@ -169,12 +202,12 @@ describe('waitForOnline', () => {
 
 describe('watchStorageReconnection', () => {
 
-  it('does not act on connectivity alone', () => {
+  it('does not act on the storage link merely being alive', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity({ isOnline: true });
-    w3n.emitConnectivity(storageWsEvent('heartbeat'));
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
 
     expect(onReconnected).not.toHaveBeenCalled();
   });
@@ -183,55 +216,52 @@ describe('watchStorageReconnection', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    expect(onReconnected).not.toHaveBeenCalled();
 
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
     expect(onReconnected).toHaveBeenCalledOnce();
   });
 
-  // A break is reported together with isOnline, and a graceful close of the
-  // socket happens with the network perfectly alive - so the very event that
-  // reports the break must not be read as the link being back.
-  it('does not treat the breaking event itself as a reconnection', () => {
+  // The pass used to start on any event with isOnline: true, and since core
+  // 0.54.3 a ping of the mail server is such an event - every 15s, with the
+  // storage server still out of reach.
+  it('does not take a ping of the inbox socket for the storage link being back', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity(storageWsEvent('disconnected', true));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    w3n.emitConnectivity(wsEvent('inbox', 'connected'));
 
     expect(onReconnected).not.toHaveBeenCalled();
-  });
-
-  it('counts a skipped heartbeat as a break', () => {
-    const onReconnected = vi.fn();
-    watchStorageReconnection(onReconnected);
-
-    w3n.emitConnectivity(storageWsEvent('heartbeat-skip'));
-    w3n.emitConnectivity({ isOnline: true });
-
-    expect(onReconnected).toHaveBeenCalledOnce();
   });
 
   it('ignores a break of another service', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity({
-      isOnline: true,
-      wsEvent: { service: 'inbox', type: 'disconnected' },
-    });
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    w3n.emitConnectivity(wsEvent('inbox', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('inbox', 'connected'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
 
     expect(onReconnected).not.toHaveBeenCalled();
   });
 
-  it('asks for one pass per break, not one per event', () => {
+  // 'disconnected' comes again for every failed attempt to reconnect, and may
+  // come twice for one break.
+  it('asks for one pass per break, however many times the break is reported', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: true });
-    w3n.emitConnectivity({ isOnline: true });
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
 
     expect(onReconnected).toHaveBeenCalledOnce();
   });
@@ -240,45 +270,172 @@ describe('watchStorageReconnection', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: true });
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: true });
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
 
     expect(onReconnected).toHaveBeenCalledTimes(2);
   });
 
-  it('waits for connectivity, not just for the break to end', () => {
+  // A connection that hangs sends neither pings nor a break on the platforms
+  // before core 0.54.3.
+  it('counts a socket gone silent as a break', () => {
     const onReconnected = vi.fn();
     watchStorageReconnection(onReconnected);
 
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: false });
-
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    vi.advanceTimersByTime(45000);
     expect(onReconnected).not.toHaveBeenCalled();
+
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    expect(onReconnected).toHaveBeenCalledOnce();
+  });
+
+  describe('on an older platform', () => {
+
+    it('counts a skipped heartbeat as a break, and a heartbeat as the return', () => {
+      const onReconnected = vi.fn();
+      watchStorageReconnection(onReconnected);
+
+      w3n.emitConnectivity(oldStorageWsEvent('heartbeat-skip'));
+      w3n.emitConnectivity(oldStorageWsEvent('heartbeat'));
+
+      expect(onReconnected).toHaveBeenCalledOnce();
+    });
+
+    // A break is reported together with isOnline, and a graceful close of the
+    // socket happens with the network perfectly alive - so the very event that
+    // reports the break must not be read as the link being back.
+    it('does not treat the breaking event itself as a reconnection', () => {
+      const onReconnected = vi.fn();
+      watchStorageReconnection(onReconnected);
+
+      w3n.emitConnectivity(oldStorageWsEvent('disconnected', true));
+
+      expect(onReconnected).not.toHaveBeenCalled();
+    });
+
+    // Such a platform may never restart the socket: the device being online
+    // again is the only sign there will be.
+    it('asks for a pass when the device is online again after a break', () => {
+      const onReconnected = vi.fn();
+      watchStorageReconnection(onReconnected);
+
+      w3n.emitConnectivity(oldStorageWsEvent('disconnected', false));
+      w3n.emitConnectivity({ isOnline: false });
+      expect(onReconnected).not.toHaveBeenCalled();
+
+      w3n.emitConnectivity({ isOnline: true });
+      w3n.emitConnectivity({ isOnline: true });
+      expect(onReconnected).toHaveBeenCalledOnce();
+    });
+
+    it('asks for one more pass when the socket does come back after that', () => {
+      const onReconnected = vi.fn();
+      watchStorageReconnection(onReconnected);
+
+      w3n.emitConnectivity(oldStorageWsEvent('disconnected', true));
+      w3n.emitConnectivity({ isOnline: true });
+      w3n.emitConnectivity(oldStorageWsEvent('heartbeat'));
+      w3n.emitConnectivity(oldStorageWsEvent('heartbeat'));
+
+      expect(onReconnected).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not act on ticks alone', () => {
+      const onReconnected = vi.fn();
+      watchStorageReconnection(onReconnected);
+
+      w3n.emitConnectivity({ isOnline: false });
+      w3n.emitConnectivity({ isOnline: true });
+
+      expect(onReconnected).not.toHaveBeenCalled();
+    });
+
   });
 
   it('answers with an unsubscribe', () => {
     const onReconnected = vi.fn();
-
     const unsubscribe = watchStorageReconnection(onReconnected);
-    expect(w3n.connectivityObservers).toHaveLength(1);
-    unsubscribe();
 
-    expect(w3n.connectivityObservers).toHaveLength(0);
-    w3n.emitConnectivity(storageWsEvent('disconnected'));
-    w3n.emitConnectivity({ isOnline: true });
+    unsubscribe();
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
+
     expect(onReconnected).not.toHaveBeenCalled();
   });
 
   it('is a no-op without the connectivity cap', () => {
     delete (w3n.w3n as { connectivity?: unknown }).connectivity;
-    const onReconnected = vi.fn();
 
-    const unsubscribe = watchStorageReconnection(onReconnected);
+    const unsubscribe = watchStorageReconnection(vi.fn());
 
     expect(() => unsubscribe()).not.toThrow();
+  });
+
+});
+
+describe('askServerWhenNetworkIsBack', () => {
+
+  /** The WiFi went off: both sockets broke, nothing proves the network. */
+  function goOffline() {
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    w3n.emitConnectivity(wsEvent('storage', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('inbox', 'disconnected'));
+  }
+
+  // The WiFi turned back on, and the inbox socket came back before the storage
+  // one, which retries every 15s only.
+  it('asks the server at once, and its answer ends the break', async () => {
+    const ask = vi.fn(async () => true);
+    const onReconnected = vi.fn();
+    watchStorageReconnection(onReconnected);
+    askServerWhenNetworkIsBack(ask);
+    goOffline();
+    expect(ask).not.toHaveBeenCalled();
+
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(onReconnected).toHaveBeenCalledTimes(1);
+
+    // The storage socket coming back later is no new return.
+    w3n.emitConnectivity(wsEvent('storage', 'connected'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    expect(onReconnected).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves it to the socket when the server does not answer', async () => {
+    const ask = vi.fn(async () => false);
+    const onReconnected = vi.fn();
+    watchStorageReconnection(onReconnected);
+    askServerWhenNetworkIsBack(ask);
+    goOffline();
+
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(onReconnected).not.toHaveBeenCalled();
+
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    expect(onReconnected).toHaveBeenCalledTimes(1);
+  });
+
+  // The first pass of the service asks the server itself.
+  it('does not ask at the start, nor while the server answers', async () => {
+    const ask = vi.fn(async () => true);
+    askServerWhenNetworkIsBack(ask);
+
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    w3n.emitConnectivity(wsEvent('storage', 'ping'));
+    w3n.emitConnectivity(wsEvent('inbox', 'disconnected'));
+    w3n.emitConnectivity(wsEvent('inbox', 'ping'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(ask).not.toHaveBeenCalled();
   });
 
 });

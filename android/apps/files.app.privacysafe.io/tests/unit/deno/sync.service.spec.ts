@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StorageEvent, SyncQueueItem } from '../../../shared/types/index.ts';
-import { syncService } from '../../../src_deno/services/sync.service.ts';
+import { SERVER_RECHECK_INTERVAL_MS, syncService } from '../../../src_deno/services/sync.service.ts';
+import { stopStorageMonitor } from '../../../src_deno/services/storage-monitor.ts';
 import { SYNC_QUEUE_DATA_FILE } from '../../../src_deno/constants.ts';
 import { makeLinkAwareFs } from '../../../shared/utils/fs-utils/link-aware-fs.ts';
 
@@ -77,12 +78,17 @@ const pending = (path: string, extra: Partial<SyncQueueItem> = {}): SyncQueueIte
   ...extra,
 });
 
-let connectivityObserver: web3n.Observer<{ isOnline: boolean }> | undefined;
+let connectivityObserver: web3n.Observer<web3n.connectivity.ConnectivityEvent> | undefined;
+
+/** An event of a socket as the platform sends it since core 0.54.3. */
+function ws(service: 'storage' | 'inbox', type: 'connected' | 'ping' | 'disconnected') {
+  connectivityObserver?.next?.({ isOnline: type !== 'disconnected', wsEvent: { service, type } });
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
   (w3n as unknown as Record<string, unknown>).connectivity = {
-    watch: (obs: web3n.Observer<{ isOnline: boolean }>) => {
+    watch: (obs: web3n.Observer<web3n.connectivity.ConnectivityEvent>) => {
       connectivityObserver = obs;
       return () => {};
     },
@@ -92,6 +98,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopStorageMonitor();
   vi.useRealTimers();
   delete (w3n as unknown as Record<string, unknown>).connectivity;
 });
@@ -287,9 +294,9 @@ describe('syncService queue', () => {
     await vi.advanceTimersByTimeAsync(600); // the first pass is waiting for the first upload
     expect(synced.sync.startUpload).toHaveBeenCalledTimes(1);
 
-    connectivityObserver?.next?.({ isOnline: true }); // the watcher learns the initial state
-    connectivityObserver?.next?.({ isOnline: false }); // connection flap
-    connectivityObserver?.next?.({ isOnline: true });
+    ws('storage', 'ping'); // the watcher learns the initial state
+    ws('storage', 'disconnected'); // connection flap
+    ws('storage', 'ping');
     await vi.advanceTimersByTimeAsync(600);
 
     expect(synced.sync.startUpload).toHaveBeenCalledTimes(1);
@@ -332,7 +339,7 @@ describe('syncService queue', () => {
     expect((await srv.getSyncQueue())['a.txt']).toMatchObject({ status: 'pending', attempts: 0 });
 
     synced.setOnline(true);
-    connectivityObserver?.next?.({ isOnline: true });
+    ws('storage', 'ping');
     await runQueue();
 
     expect(synced.sync.startUpload).toHaveBeenCalledWith('a.txt', undefined);
@@ -351,7 +358,7 @@ describe('syncService queue', () => {
     expect(await srv.getSyncQueue()).toEqual({});
 
     synced.setOnline(true);
-    connectivityObserver?.next?.({ isOnline: true });
+    ws('storage', 'ping');
     await runQueue();
 
     expect(synced.sync.startUpload).toHaveBeenCalledWith('changed-offline.txt', undefined);
@@ -553,6 +560,80 @@ describe('syncService adoption', () => {
     expect(stat.mock.calls.map(c => c[0])).not.toContain('docs/sub');
     expect(stat.mock.calls.map(c => c[0])).toContain('docs/ok.txt');
     expect(await srv.getSyncQueue()).not.toHaveProperty('docs');
+  });
+});
+
+describe('syncService and the events of the sockets', () => {
+  const connectivityChanges = (events: StorageEvent[]) =>
+    events.filter(e => e.event === 'connectivity:change').map(e => (e.payload as { isOnline: boolean }).isOnline);
+
+  it('does not stop the queue on a break of the inbox socket', async () => {
+    const { srv, synced, events } = await setup();
+    ws('storage', 'ping');
+    ws('inbox', 'disconnected');
+    ws('inbox', 'disconnected');
+    synced.setState('a.txt', { state: 'unsynced' });
+
+    await srv.addSyncQueueItem(pending('a.txt'));
+    await runQueue();
+
+    expect(synced.sync.startUpload).toHaveBeenCalledWith('a.txt', undefined);
+    expect(connectivityChanges(events)).toEqual([]);
+  });
+
+  // The platform repeats 'disconnected' for every failed attempt to reconnect.
+  it('takes repeated disconnected of the storage socket for one break', async () => {
+    const { events } = await setup();
+    ws('storage', 'ping');
+    ws('storage', 'disconnected');
+    ws('inbox', 'ping');
+    ws('storage', 'disconnected');
+    ws('storage', 'disconnected');
+
+    expect(connectivityChanges(events)).toEqual([false]);
+  });
+
+  it('asks the server at most once per interval while the connection is lost, and its answer brings the queue back', async () => {
+    const { srv, synced, events } = await setup();
+    ws('storage', 'ping');
+    synced.setOnline(false);
+    ws('storage', 'disconnected');
+    synced.setState('a.txt', { state: 'unsynced' });
+    await srv.addSyncQueueItem(pending('a.txt'));
+    const rootChecks = () => synced.sync.status.mock.calls.filter(c => c[0] === '').length;
+    const checksAtBreak = rootChecks();
+
+    await vi.advanceTimersByTimeAsync(SERVER_RECHECK_INTERVAL_MS * 3);
+    expect(rootChecks() - checksAtBreak).toBe(3);
+    expect(synced.sync.startUpload).not.toHaveBeenCalled();
+
+    // The socket stays silent; the server answers the request.
+    synced.setOnline(true);
+    await vi.advanceTimersByTimeAsync(SERVER_RECHECK_INTERVAL_MS);
+    await runQueue();
+
+    expect(connectivityChanges(events)).toEqual([false, true]);
+    expect(synced.sync.startUpload).toHaveBeenCalledWith('a.txt', undefined);
+  });
+
+  // The WiFi turned back on, and the inbox socket came back before the storage
+  // one, which retries every 15s only.
+  it('asks the server at once when the network is back', async () => {
+    const { synced, events } = await setup();
+    ws('storage', 'ping');
+    ws('inbox', 'ping');
+    synced.setOnline(false);
+    ws('storage', 'disconnected');
+    ws('inbox', 'disconnected');
+    const rootChecks = () => synced.sync.status.mock.calls.filter(c => c[0] === '').length;
+    const checksAtBreak = rootChecks();
+
+    synced.setOnline(true);
+    ws('inbox', 'ping');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(rootChecks() - checksAtBreak).toBe(1);
+    expect(connectivityChanges(events)).toEqual([false, true]);
   });
 });
 

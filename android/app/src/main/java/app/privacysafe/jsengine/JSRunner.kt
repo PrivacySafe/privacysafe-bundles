@@ -18,10 +18,8 @@ package app.privacysafe.jsengine
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.os.Build
 import android.util.Log
 import android.webkit.WebView
-import androidx.annotation.RequiresApi
 import androidx.javascriptengine.IsolateStartupParameters
 import androidx.javascriptengine.JavaScriptIsolate
 import androidx.javascriptengine.JavaScriptSandbox
@@ -32,7 +30,6 @@ import androidx.javascriptengine.JavaScriptSandbox.JS_FEATURE_ISOLATE_MAX_HEAP_S
 import androidx.javascriptengine.JavaScriptSandbox.JS_FEATURE_ISOLATE_TERMINATION
 import app.privacysafe.FnsForCoreInJS
 import app.privacysafe.Notifications
-import app.privacysafe.TorProxy
 import app.privacysafe.utils.execBlocking
 import app.privacysafe.jsengine.ops.DisconnectFromCoreOp
 import app.privacysafe.jsengine.ops.ListCoreObjPathOp
@@ -40,22 +37,22 @@ import app.privacysafe.provideCoreFnsToMountedFsProvider
 import app.privacysafe.utils.appDataDir
 import app.privacysafe.utils.migrateDataIfAnyOldPresent
 import app.privacysafe.utils.readToString
-import app.privacysafe.utils.utilAndroidDir
 import app.privacysafe.webview.GetAppResource
 import app.privacysafe.webview.setup3NWeb
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.atomics.AtomicInt
-import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.io.path.Path
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val NUM_OF_CRYPTOR_THREADS = 4
@@ -239,6 +236,11 @@ class JSRunner(
 		private lateinit var focusUI: () -> Unit
 		private var whenUISet: CompletableDeferred<Unit?>? = CompletableDeferred()
 
+		init {
+			Log.d("w3n", ".\n \uD83E\uDD16 AppGUIComponentConnector created for $appDomain$entrypoint, " +
+				"connector $connectorId")
+		}
+
 		fun attachGUI(gui: WebView, appResources: GetAppResource, urlHash: String?): () -> Unit {
 			val listCoreObjPath: ListCoreObjPath = { pathJSON ->
 				listObjPath(pathJSON)
@@ -265,8 +267,15 @@ class JSRunner(
 			whenUISet = null
 		}
 
-		suspend fun whenConnected() {
-			whenUISet?.await()
+		suspend fun ensureActivityConnected(timeout: Duration = 500.milliseconds) {
+			Log.d("w3n", ".\nensureActivityConnected, p 0, $appDomain$entrypoint connector $connectorId")
+			try {
+				withTimeout(timeout) {
+					whenUISet?.await()
+				}
+			} catch (exc: TimeoutCancellationException) {
+				throw Exception("Timeout on waiting for initialization of $appDomain$entrypoint connector $connectorId")
+			}
 		}
 
 		fun disconnect() {
@@ -306,7 +315,7 @@ class JSRunner(
 					Log.d("w3n", "\ncan't focus activity for $appDomain$entrypoint connectorId $connectorId as" +
 						" it is not initialized")
 					scope.launch {
-						whenConnected()
+						ensureActivityConnected(50.milliseconds)
 						focusUI()
 					}
 				}

@@ -357,6 +357,7 @@ export const en = {
     reply_title: 'Original message',
     forward_title: 'Forwarded message',
     attachments: {
+      not_on_device_offline: 'No connection to the server. Some of the files are not on this device yet.',
       writing: {
         success: 'Attachments have saved',
         error: 'Error writing attachments',
@@ -402,6 +403,7 @@ export const en = {
       link_broken: 'The file {fileName} cannot be shown — it looks like it was deleted, moved or renamed.',
       on_another_device: 'The file {fileName} was attached on another of your devices and is not available here.',
       on_another_device_short: 'On another device',
+      not_on_device_offline: 'No connection to the server. The file is not on this device yet.',
       loading: '{done} of {total}',
       loading_cancel: 'Cancel',
       removing: {

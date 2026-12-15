@@ -355,6 +355,7 @@ export const es = {
     reply_title: 'Mensaje original',
     forward_title: 'Mensaje reenviado',
     attachments: {
+      not_on_device_offline: 'No hay conexión con el servidor. Algunos archivos aún no están en este dispositivo.',
       writing: {
         success: 'Los archivos adjuntos se han guardado',
         error: 'Error al escribir los archivos adjuntos',
@@ -384,6 +385,7 @@ export const es = {
       link_broken: 'No se puede mostrar el archivo {fileName}; parece que fue eliminado, movido o renombrado.',
       on_another_device: 'El archivo {fileName} se adjuntó en otro de tus dispositivos y no está disponible aquí.',
       on_another_device_short: 'En otro dispositivo',
+      not_on_device_offline: 'No hay conexión con el servidor. El archivo aún no está en este dispositivo.',
       loading: '{done} de {total}',
       loading_cancel: 'Cancelar',
       removing: {

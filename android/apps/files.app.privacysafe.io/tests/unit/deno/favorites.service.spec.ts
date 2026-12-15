@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FavoriteFolder, StorageEvent } from '../../../shared/types/index.ts';
 import { favoritesService } from '../../../src_deno/services/favorites.service.ts';
 import { FAVORITES_DATA_FILE } from '../../../src_deno/constants.ts';
+import { stopStorageMonitor } from '../../../src_deno/services/storage-monitor.ts';
 
 type FavoritesData = Record<string, FavoriteFolder>;
 
@@ -80,13 +81,13 @@ function createAppSyncedFs({ file, online = true }: { file?: FavoritesData; onli
 
 beforeEach(() => {
   (w3n as unknown as Record<string, unknown>).connectivity = {
-    isOnline: async () => 'online_80%',
     watch: () => () => {},
   };
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 afterEach(() => {
+  stopStorageMonitor();
   delete (w3n as unknown as Record<string, unknown>).connectivity;
 });
 

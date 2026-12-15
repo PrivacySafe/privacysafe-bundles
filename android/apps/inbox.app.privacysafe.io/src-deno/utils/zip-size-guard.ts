@@ -16,12 +16,16 @@
 */
 // SECURITY(CVE-2026-122146): guard for fflate `unzipSync` and `gunzipSync`.
 //
-// fflate (<= 0.8.3, no fixed release yet - see fflate#311) allocates the output
-// buffer of a deflated zip entry as `new Uint8Array(originalSize)`, where
-// originalSize is whatever the archive's central directory claims. A crafted
-// file declaring gigabytes makes the webview / deno isolate run out of memory.
-// `gunzipSync` does the same with the ISIZE field in the last 4 bytes of a gzip
-// stream.
+// fflate (<= 0.8.3, see fflate#311) allocates the output buffer of a deflated
+// zip entry as `new Uint8Array(originalSize)`, where originalSize is whatever
+// the archive's central directory claims. A crafted file declaring gigabytes
+// makes the webview / deno isolate run out of memory. `gunzipSync` does the
+// same with the ISIZE field in the last 4 bytes of a gzip stream.
+//
+// fflate 0.8.4 refuses a declared size over 1032 times the compressed one -
+// before the filter is called - which stops the forgery of a few bytes
+// declaring gigabytes. It still allocates what passes that bound, and 1032
+// times a big archive is still far too much, so the guard stays.
 //
 // The `filter` option of unzipSync sees the declared sizes BEFORE anything is
 // allocated, so the zip guard lives there and throws: the callers already turn

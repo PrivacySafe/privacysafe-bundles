@@ -2,6 +2,7 @@ strictDepBuilds: false
 
 allowBuilds:
   '@parcel/watcher': true
+  core-js-pure: false
   electron: true
   esbuild: true
   vue-demi: true
@@ -21,3 +22,5 @@ minimumReleaseAgeExclude:
   - '@vitest/spy@5.1.0'
   - pdfjs-dist@6.5.438
   - vitest@5.1.0
+  - prettier@3.10.3
+  - vite@8.4.3

@@ -208,6 +208,17 @@
       immediate: true,
     },
   );
+
+  // A row that saw offline would otherwise wait for its 60s retry.
+  watch(
+    () => appStore.connectivityStatus,
+    (status, prevStatus) => {
+      if ((status === 'online') && (prevStatus !== 'online') && offlineRetryTimer
+        && !props.lockChanges && !isFsEntryInProcessing.value) {
+        getSyncStatus();
+      }
+    },
+  );
 </script>
 
 <template>

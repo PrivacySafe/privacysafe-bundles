@@ -20,7 +20,7 @@ export type AvailableLanguage = 'en';
 
 /**
  * What the status line shows. 'online' means the storage server answers, not
- * only that the device has a network; see src/common/utils/connectivity-status.ts.
+ * only that the device has a network; see shared/utils/connectivity.ts.
  */
 export type ConnectivityStatus = 'offline' | 'server-unreachable' | 'online';
 

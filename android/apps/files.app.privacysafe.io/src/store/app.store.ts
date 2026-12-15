@@ -32,12 +32,13 @@ import { getStorageFolderSettings } from '@shared/constants';
 import { appStorageSrv } from '@/services/services-provider';
 import { useI18n } from 'vue-i18n';
 import { makeLogger, setDebugLogging } from '@shared/utils/logger';
+import { type ConnectivityMonitor, makeConnectivityMonitor } from '@shared/utils/connectivity';
 
 const log = makeLogger('AppStore');
 
 export const useAppStore = defineStore('app', () => {
   const appVersion = ref<string>('');
-  const connectivityStatus = ref<string>('offline');
+  const connectivityStatus = ref<ConnectivityStatus>('offline');
   const user = ref<Nullable<string>>(null);
   const lang = ref<AvailableLanguage>('en');
   const colorTheme = ref<ThemeId>('dark');
@@ -60,16 +61,62 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  async function getConnectivityStatus() {
-    const status = await w3n.connectivity!.isOnline();
-    if (status) {
-      const parsedStatus = status.split('_');
-      connectivityStatus.value = parsedStatus[0] as ConnectivityStatus;
+  /*
+   The connection status of the window: the storage server answers, or not.
+   From the window's own connectivity monitor (shared/utils/connectivity.ts,
+   the only code that talks to w3n.connectivity), together with what the
+   service reports in its connectivity:change events. The app shows two states,
+   so the monitor's 'server-unreachable' is shown as offline. isOnline() is not
+   asked: it only says that the device has a network.
+  */
+  let connectivityMonitor: ConnectivityMonitor | undefined;
+
+  function onVisibilityChange(): void {
+    // A hidden window gets its timers held back, and the silence of a socket
+    // then proves nothing about the server.
+    if (document.hidden) {
+      connectivityMonitor?.suspend();
+    } else {
+      connectivityMonitor?.resume();
     }
   }
 
+  function startConnectivityWatch(): ConnectivityMonitor {
+    if (connectivityMonitor) {
+      return connectivityMonitor;
+    }
+    const monitor = makeConnectivityMonitor({
+      ownService: 'storage',
+      onError: err => log.error('Error while watching the connectivity', err),
+    });
+    connectivityMonitor = monitor;
+    const apply = (): void => {
+      connectivityStatus.value = monitor.current().status === 'online' ? 'online' : 'offline';
+    };
+    apply();
+    monitor.watch(apply);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      onVisibilityChange();
+    }
+    return monitor;
+  }
+
+  async function getConnectivityStatus() {
+    startConnectivityWatch();
+  }
+
+  /** Takes in what the service learned about the storage server. */
   function setConnectivityStatus(value: boolean) {
-    connectivityStatus.value = value ? 'online' : 'offline';
+    startConnectivityWatch().reportServerReachability(value);
+  }
+
+  function stopConnectivityWatch() {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    connectivityMonitor?.stop();
+    connectivityMonitor = undefined;
   }
 
   async function getUser() {
@@ -216,6 +263,7 @@ export const useAppStore = defineStore('app', () => {
     getConnectivityStatus,
     getUser,
     setConnectivityStatus,
+    stopConnectivityWatch,
     setAppWindowSize,
     setCommonLoading,
     setLang,

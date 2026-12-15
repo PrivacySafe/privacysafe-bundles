@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, onScopeDispose, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -36,6 +36,7 @@ import {
   servicesInitError,
 } from '@main/common/services/services-provider';
 import { connectToContactsService } from '@main/common/services/connect-with-retries';
+import { makeConnectivityAnnouncer } from '@main/common/utils/connectivity-announcer';
 import { useAppStore } from '@main/common/store/app.store';
 import { useSyncStore } from '@main/common/store/sync.store';
 import { useContactsStore } from '@main/common/store/contacts.store';
@@ -223,22 +224,20 @@ export function useAppView() {
 
   const { start: startHandlingCommands } = useCommandHandler();
 
-  // Announced only between readings that are both real: the first one, which
-  // replaces the initial guess, is not news to the user.
+  // Which changes are told, and when: see connectivity-announcer.ts.
+  const connectivityAnnouncer = makeConnectivityAnnouncer(val => {
+    $createNotice({
+      type: val === 'online' ? 'info' : 'warning',
+      content: t(`app.info.status.${val}`),
+      duration: 4000,
+    });
+  });
   watch(
     [connectivityStatus, isConnectivitySettled],
-    ([val, isSettled], [oVal, wasSettled]) => {
-      if (!isSettled || !wasSettled || (val === oVal)) {
-        return;
-      }
-
-      $createNotice({
-        type: val === 'online' ? 'info' : 'warning',
-        content: t(`app.info.status.${val}`),
-        duration: 4000,
-      });
-    },
+    ([val, isSettled]) => connectivityAnnouncer.onStatus(val, isSettled),
+    { immediate: true },
   );
+  onScopeDispose(() => connectivityAnnouncer.stop());
 
   watch(colorTheme, id => setTheme(id), { immediate: true });
 

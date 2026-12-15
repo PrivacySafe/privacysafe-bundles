@@ -18,6 +18,7 @@ import { inject } from 'vue';
 import { NOTIFICATIONS_KEY, NotificationsPlugin } from '@v1nt1248/3nclient-lib/plugins';
 import { useMessagesStore } from '@common/store';
 import { attachmentAvailabilityOf } from '@shared/utils/attachment-availability';
+import { markIncomingAttachmentOnDevice } from '@common/composables/useIncomingAttachmentsOnDevice';
 import type { AttachmentInfo } from '@common/types';
 import { makeLogger } from '@shared/utils/logger';
 
@@ -47,6 +48,7 @@ export function useDownloadAttachments({
         // inbox, so every device can read all of them.
         const isSuccess = await downloadAttachmentsFromIncomingMessage(msgId);
         if (isSuccess) {
+          attachments.forEach(item => markIncomingAttachmentOnDevice(msgId, item.fileName));
           $createNotice({ type: 'success', content: t('msg.attachments.writing.success') });
         }
         return;
@@ -108,6 +110,9 @@ export function useDownloadAttachments({
         : await downloadFileFromOutgoingMessage(attachment);
 
       if (isSuccess) {
+        if (isIncomingMessage) {
+          markIncomingAttachmentOnDevice(msgId, attachment.fileName);
+        }
         $createNotice({
           type: 'success',
           content: t('msg.attachment.writing.success', { fileName: attachment.fileName }),

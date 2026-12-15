@@ -17,13 +17,30 @@
 // Everything this service knows about the state of its connection to the
 // storage server. Both functions here exist because fs.v.sync.whenConnected()
 // cannot be relied on; waitForOnline below says why.
-import { sleep } from '../../shared-libs/processes/sleep.ts';
+//
+// Neither reads the platform's connectivity events itself: that is the job of
+// the connectivity monitor (shared-libs/connectivity.ts), one per process.
+import { type ConnectivityMonitor, makeConnectivityMonitor } from '../../shared-libs/connectivity.ts';
 import { makeLogger } from '../../shared-libs/logger.ts';
 
 const log = makeLogger('StorageConnection');
 
-/** How the platform names the storage service in a connectivity event. */
-const STORAGE_SERVICE = 'storage';
+let monitor: ConnectivityMonitor | undefined;
+
+/** The monitor of this process, made at the first need of it. */
+function storageMonitor(): ConnectivityMonitor {
+  monitor ??= makeConnectivityMonitor({
+    ownService: 'storage',
+    onError: err => log.error('Error while watching the connectivity of the storage service', err),
+  });
+  return monitor;
+}
+
+/** Ends the monitor of this process. For the tests, which start each from nothing. */
+export function stopStorageMonitor(): void {
+  monitor?.stop();
+  monitor = undefined;
+}
 
 /**
  * Cap on one request to the storage server that the app waits on: status() of
@@ -69,106 +86,99 @@ export function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<
 }
 
 /**
- * Resolves as soon as the platform reports the device online, or after
+ * Resolves at the next sign that the storage server answers, or after
  * timeoutMs - whichever comes first.
  *
  * Why not fs.v.sync.whenConnected(): that awaits a ONE-SHOT latch inside the
  * storage session. The latch is cleared when the event socket reports
- * 'disconnected', and the socket is restarted only for connect and websocket
- * errors - a graceful close (code 1000) completes its stream instead, and is
- * never restarted, so whenConnected() then never resolves again for the whole
- * life of the process. Seen for real in the live test of 2026-08-22: the
- * network came back and the upload hold was never lifted.
+ * 'disconnected', and with core 0.53 the socket was restarted only for connect
+ * and websocket errors - a graceful close (code 1000) completed its stream
+ * instead, and was never restarted, so whenConnected() then never resolved
+ * again for the whole life of the process. Seen for real in the live test of
+ * 2026-08-22: the network came back and the upload hold was never lifted.
  *
- * w3n.connectivity is an independent source of truth - the platform's own
- * net.isOnline() - and it also ticks on its own every 30s, so this wait cannot
- * outlive the connection coming back. The timeout covers the case of the
- * connectivity cap being absent, or its events never arriving.
+ * The sign is an event of the storage socket itself - its ping comes every
+ * 15s - so this wait cannot outlive the connection coming back. Not isOnline
+ * of the events: since core 0.54.3 it only repeats the type of each event, and
+ * a ping of the MAIL server would end the wait with the storage still away.
+ * The timeout covers the connectivity cap being absent, or its events never
+ * arriving.
  *
- * @return whether the platform actually reported the device online. False means
- * the wait ended on its timeout, which the caller needs in order to tell "still
- * offline" from "online, and the storage still refuses to work".
+ * @return whether there was such a sign. False means the wait ended on its
+ * timeout, which the caller needs in order to tell "still offline" from
+ * "online, and the storage still refuses to work".
  */
-export async function waitForOnline({ timeoutMs }: { timeoutMs: number }): Promise<boolean> {
-  const connectivity = w3n.connectivity;
-  if (!connectivity?.watch) {
-    await sleep(timeoutMs);
-    return false;
-  }
-
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let unsubscribe: (() => void) | undefined;
-  try {
-    return await new Promise<boolean>(resolve => {
-      timer = setTimeout(() => resolve(false), timeoutMs);
-      unsubscribe = connectivity.watch({
-        next: event => {
-          if (event.isOnline) {
-            resolve(true);
-          }
-        },
-        // Losing the events is not a reason to keep waiting: the caller retries
-        // anyway, and a wait that cannot end is the very failure being avoided.
-        error: () => resolve(false),
-        complete: () => resolve(false),
-      });
-    });
-  } finally {
-    // Both assignments above have happened by now, even if watch() delivered an
-    // event synchronously: this runs a microtask after the promise settles.
-    if (timer !== undefined) {
-      clearTimeout(timer);
-    }
-    unsubscribe?.();
-  }
+export function waitForOnline({ timeoutMs }: { timeoutMs: number }): Promise<boolean> {
+  return storageMonitor().nextServerUp(timeoutMs);
 }
 
 /**
- * Calls onReconnected once after the storage event socket has been reported
- * broken and the device looks online again. Answers with an unsubscribe.
+ * Calls onReconnected once the storage server, having been reported out of
+ * reach, is back. Answers with an unsubscribe.
  *
  * TEMPORARY FALLBACK, and deliberately not a poll of the server. The right
- * mechanism is fs.watchTree, whose remote-change events come from that very
- * socket. When the socket dies in a way the platform does not restart, those
- * events stop for the rest of the process's life and two devices stop
- * converging altogether - so the break has to be noticed some other way. The
- * connectivity events used here are emitted by the very same platform code
- * that runs the socket, which is why a break is an EVENT here rather than
- * something guessed at by a timer.
+ * mechanism is fs.watchTree, whose remote-change events come from the storage
+ * event socket. While that socket is broken those events do not come, and what
+ * changed on the server meanwhile is learned only by asking - so the break and
+ * the return have to be noticed. Both are EVENTS of the very platform code that
+ * runs the socket, rather than something guessed at by a timer.
  *
- * Delete this function, and its call site, once the platform restarts the
- * socket on its own; fs.watchTree is then sufficient again.
+ * Called once per return. One more call may come before it from a platform
+ * older than core 0.54.3: there the device coming online is all that is told
+ * about a socket that is not restarted, and it is worth a try at once.
+ *
+ * Delete this function, and its call site, once every platform in use restarts
+ * the socket on its own and reports it; fs.watchTree is then sufficient again.
  */
 export function watchStorageReconnection(onReconnected: () => void): () => void {
-  const connectivity = w3n.connectivity;
-  if (!connectivity?.watch) {
-    return () => undefined;
-  }
-
   let wasBroken = false;
 
-  return connectivity.watch({
-    next: event => {
-      const { wsEvent } = event;
-      const isBreak = !!wsEvent
-      && (wsEvent.service === STORAGE_SERVICE)
-      && ((wsEvent.type === 'disconnected') || (wsEvent.type === 'heartbeat-skip'));
+  return storageMonitor().watch((now, prev) => {
+    if (now.server === 'down') {
+      wasBroken = true;
+      return;
+    }
+    if (!wasBroken || (now.server === prev.server)) {
+      return;
+    }
+    // 'up' ends the break. 'unknown' after 'down' is the older platform's
+    // "the device is online again", and the break is still to be ended.
+    if (now.server === 'up') {
+      wasBroken = false;
+    }
+    onReconnected();
+  });
+}
 
-      // A break is reported together with isOnline, which offline-driven breaks
-      // and a graceful close in the middle of a live connection both do, so it
-      // must not be read as a reconnection in the same breath.
-      if (isBreak) {
-        wasBroken = true;
-        return;
-      }
+/**
+ * Asks the storage server at once when the network comes back while the
+ * server counts as out of reach, rather than leaving it to the platform's
+ * storage socket, which retries every 15s only. With the inbox socket back
+ * first, the window said "server unavailable" for all that time.
+ *
+ * `ask` makes the request and resolves to whether the server answered; it is
+ * also what tells the window, through its server:reachability event. An
+ * answer ends the break here as well, and so starts the pass of
+ * watchStorageReconnection without waiting for the socket. Answers with an
+ * unsubscribe.
+ */
+export function askServerWhenNetworkIsBack(ask: () => Promise<boolean>): () => void {
+  let isAsking = false;
 
-      if (wasBroken && event.isOnline) {
-        wasBroken = false;
-        onReconnected();
-      }
-    },
-    error: err => log.error(
-      'Error while watching the connectivity of the storage service', err,
-    ),
+  return storageMonitor().watch((now, prev) => {
+    if ((now.server !== 'down') || (now.network !== 'up') || (prev.network === 'up') || isAsking) {
+      return;
+    }
+    isAsking = true;
+    ask()
+      .then(isAnswered => {
+        if (isAnswered) {
+          storageMonitor().reportServerReachability(true);
+        }
+      })
+      .catch(err => log.error('Failed to ask the storage server after the network came back', err))
+      .finally(() => {
+        isAsking = false;
+      });
   });
 }

@@ -44,12 +44,7 @@ export class GUIComponent extends AppComponentBase implements GUIComponentType {
 	}
 
 	async start(): Promise<void> {
-		try {
-			await startAndroidActivity(this.connectorId, this.domain, this.entrypoint);
-		} catch (err) {
-			sleep(20).then(() => this.close());
-			throw err;
-		}
+		await startAndroidActivity(this.connectorId, this.domain, this.entrypoint);
 	}
 
 	setCloseListener(onClose: () => void): void {
@@ -76,7 +71,7 @@ export class GUIComponent extends AppComponentBase implements GUIComponentType {
 	}
 
 	focusWindow(): void {
-		focusAndroidActivity(this.connectorId).catch(_ => this.close());
+		focusAndroidActivity(this.connectorId).catch(noop);
 	}
 
 }
