@@ -63,18 +63,17 @@ abstract class GenericAppActivity() : ComponentActivity() {
 			setInitScreenText("Loading $appDomain ...")
 		}
 
+		// check for existing permissions should be done here, but awaiting on requester call must happen after
+		// core connecting, cause this connecting is observed by timeout, while user takes time
 		val permissionRequester = intent.extras!!.getStringArrayList(REQUIRED_PERMISSIONS).let { p ->
 			if (!p.isNullOrEmpty()) { checkMultiplePermissionsAndRegisterRequesterIfNeeded(p) } else { null }
 		}
 
 		scope.launch {
 			try {
-				if (permissionRequester != null) {
-					permissionRequester()
-				}
 				val srv = bindCoreService(appDomain)
 				disconnectCore = srv.second
-				if (setup(srv.first)) {
+				if (setup(srv.first, permissionRequester)) {
 					core.setActive(true)
 				} else {
 					finishAndRemoveTask()
@@ -89,7 +88,9 @@ abstract class GenericAppActivity() : ComponentActivity() {
 		}
 	}
 
-	protected open suspend fun setup(coreSrv: BinderFor3NWebApp): Boolean {
+	protected open suspend fun setup(
+		coreSrv: BinderFor3NWebApp, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 
 		if (!coreSrv.isUserLoggedIn) {
 			coreSrv.loginAndOpenApp(appDomain)
@@ -98,24 +99,28 @@ abstract class GenericAppActivity() : ComponentActivity() {
 
 		return if (intent.action == Intent.ACTION_MAIN) {
 			// XXX does this ever happen ?
-			focusOpenedOrSetupThis(coreSrv)
+			focusOpenedOrSetupThis(coreSrv, permissionRequester)
 		} else when (customActionIn(intent)) {
-			START_APP_ACTION -> setupAndLoadWithConnectorFromIntent(coreSrv)
+			START_APP_ACTION -> setupAndLoadWithConnectorFromIntent(coreSrv, permissionRequester)
 			else -> false
 		}
 
 	}
 
-	protected suspend fun focusOpenedOrSetupThis(coreSrv: BinderFor3NWebApp): Boolean {
+	protected suspend fun focusOpenedOrSetupThis(
+		coreSrv: BinderFor3NWebApp, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 		return !coreSrv.findAndFocusOpenAppInstance(appDomain, null) &&
 			setCore(coreSrv, null, null) &&
-			setupGuiComponentAndLoad(null)
+			setupGuiComponentAndLoad(null, permissionRequester)
 	}
 
-	protected suspend fun setupAndLoadWithConnectorFromIntent(coreSrv: BinderFor3NWebApp): Boolean {
+	protected suspend fun setupAndLoadWithConnectorFromIntent(
+		coreSrv: BinderFor3NWebApp, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 		val connectorId = intent.extras?.getString(CONNECTOR_ID_OF_3NWEB_APP_INSTANCE)
 		val entrypoint = intent.extras?.getString(APP_COMPONENT_ENTRYPOINT)
-		return setCore(coreSrv, connectorId, entrypoint) && setupGuiComponentAndLoad(null)
+		return setCore(coreSrv, connectorId, entrypoint) && setupGuiComponentAndLoad(null, permissionRequester)
 	}
 
 	protected suspend fun setCore(
@@ -132,20 +137,29 @@ abstract class GenericAppActivity() : ComponentActivity() {
 		}
 	}
 
-	protected suspend fun setupGuiComponentAndLoad(urlHash: String?): Boolean {
-
-		// TODO service method to get dynamically app info from its manifest, name, icon, etc.
-
+	private fun focusThis() {
 		val classOfExistingTask = this::class.java
+		focus3NWebAppGUIComponent(
+			core.connectorId, core.appDomain, core.entrypoint, classOfExistingTask
+		)
+	}
+
+	protected suspend fun setupGuiComponentAndLoad(
+		urlHash: String?, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 
 		core.setUICallbacks(
 			close = { finishAndRemoveTask() },
-			focus = {
-				focus3NWebAppGUIComponent(
-					core.connectorId, core.appDomain, core.entrypoint, classOfExistingTask
-				)
-			}
+			focus = { focusThis() }
 		)
+
+		if (permissionRequester != null) {
+			permissionRequester()
+		}
+
+		// TODO service method to get dynamically app info from its manifest, name, icon, etc.
+
+
 		setContentView(R.layout.w3n_app_layout)
 		val gui = findViewById<WebView>(R.id.app_gui)
 		bindToAndroidBackButtonTo(gui)
@@ -211,14 +225,16 @@ abstract class GenericAppActivity() : ComponentActivity() {
 }
 
 class StartupAppActivity () : GenericAppActivity() {
-	override suspend fun setup(coreSrv: BinderFor3NWebApp): Boolean {
+	override suspend fun setup(
+		coreSrv: BinderFor3NWebApp, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 		return if (coreSrv.isUserLoggedIn) {
 			coreSrv.openLauncher()
 			false
 		} else {
 			if (setCore(coreSrv, null, null)) {
 				val urlHash = intent.extras?.getString(APP_URL_HASH)
-				setupGuiComponentAndLoad(urlHash)
+				setupGuiComponentAndLoad(urlHash, permissionRequester)
 			} else {
 				false
 			}
@@ -228,7 +244,9 @@ class StartupAppActivity () : GenericAppActivity() {
 }
 
 class DashboardAppActivity () : GenericAppActivity() {
-	override suspend fun setup(coreSrv: BinderFor3NWebApp): Boolean {
+	override suspend fun setup(
+		coreSrv: BinderFor3NWebApp, permissionRequester: (suspend () -> Map<String, Boolean>)?
+	): Boolean {
 
 		if (!coreSrv.isUserLoggedIn) {
 			coreSrv.loginAndOpenApp(appDomain)
@@ -236,7 +254,7 @@ class DashboardAppActivity () : GenericAppActivity() {
 		}
 
 		return if (intent.action == Intent.ACTION_MAIN) {
-			focusOpenedOrSetupThis(coreSrv)
+			focusOpenedOrSetupThis(coreSrv, permissionRequester)
 		} else when (customActionIn(intent)) {
 
 			OPEN_APP_NOTIFICATION_ACTION -> {
@@ -245,7 +263,7 @@ class DashboardAppActivity () : GenericAppActivity() {
 					return false
 				}
 				if (coreSrv.findAndFocusOpenAppInstance(appDomain, notificationId)) { return false }
-				if (setCore(coreSrv, null, null) && setupGuiComponentAndLoad(null)) {
+				if (setCore(coreSrv, null, null) && setupGuiComponentAndLoad(null, permissionRequester)) {
 					coreSrv.notificationClicked(notificationId)
 					true
 				} else {
@@ -254,7 +272,7 @@ class DashboardAppActivity () : GenericAppActivity() {
 			}
 
 			START_APP_ACTION -> {
-				setupAndLoadWithConnectorFromIntent(coreSrv)
+				setupAndLoadWithConnectorFromIntent(coreSrv, permissionRequester)
 			}
 
 			else -> {
