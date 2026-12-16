@@ -18,6 +18,7 @@
 import { booleanValueType, wrapFnOnAndroidSide } from "../runtime-ipc-via-ports";
 import { components as pb } from "../../protos/components.proto";
 import { ProtoType } from "../../../platform/lib-common/protobuf-msg";
+import { LAUNCHER_APP_DOMAIN } from "../confs";
 
 const startAndroidActivityFn = wrapFnOnAndroidSide('ui_startAppActivity');
 interface ComponentEntrypointArgs { connectorId: string; appDomain: string; entrypoint: string; }
@@ -27,7 +28,9 @@ export async function startAndroidActivity(
   connectorId: string, appDomain: string, entrypoint: string
 ): Promise<void> {
   await startAndroidActivityFn(componentEntrypointArgsType.pack({ connectorId, appDomain, entrypoint }));
-  await whenAndroidActivityInitialized(connectorId);
+  if (appDomain != LAUNCHER_APP_DOMAIN) {
+    await whenAndroidActivityInitialized(connectorId);
+  }
 }
 
 const whenAndroidActivityInitializedFn = wrapFnOnAndroidSide('ui_whenAppActivityInitialized');

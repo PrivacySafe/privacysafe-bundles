@@ -18,4 +18,5 @@
 export const PLATFORM_NAME = `PrivacySafe`;
 export const DEFAULT_SIGNUP_URL = `https://signup.privacysafe.me/`;
 
+export const LAUNCHER_APP_DOMAIN =  'launcher.app.privacysafe.io';
 export const CONTACTS_APP_DOMAIN =  'contacts.app.privacysafe.io';
