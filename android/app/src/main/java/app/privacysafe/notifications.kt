@@ -61,7 +61,8 @@ class Notifications(
 		}
 		val channel = NotificationChannel(channelId, channelName, channelImportance)
 		channel.description = channelDescription
-		channel.setShowBadge(false)
+		channel.setShowBadge(true)
+		channel.lockscreenVisibility = Notification.VISIBILITY_PRIVATE
 		notifications.createNotificationChannel(channel)
 	}
 
