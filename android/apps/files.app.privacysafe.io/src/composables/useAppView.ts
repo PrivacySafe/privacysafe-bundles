@@ -19,6 +19,8 @@ import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import hasIn from 'lodash/hasIn';
 import isEmpty from 'lodash/isEmpty';
+import AppSettings from '@/components/dialogs/app-settings.vue';
+import { useTutorialStore } from '@/store/tutorial.store';
 import { useAppStore, useFsStore, useSyncQueueStore, useFavoriteStore } from '@/store';
 import {
   DIALOGS_KEY,
@@ -55,6 +57,7 @@ export function useAppView() {
   const { t, locale } = useI18n();
   const { $emitter } = inject<VueBusPlugin<AppGlobalEvents>>(VUEBUS_KEY)!;
   const { $openDialog } = inject<DialogsPlugin>(DIALOGS_KEY)!;
+  const tutorial = useTutorialStore();
   const { setTheme } = inject<ThemePlugin>(THEME_KEY)!;
   const notifications = inject<NotificationsPlugin>(NOTIFICATIONS_KEY)!;
 
@@ -194,9 +197,21 @@ export function useAppView() {
     w3n.closeSelf!();
   }
 
-  async function openAppSettings() {
-    const component = defineAsyncComponent(() => import('@/components/dialogs/app-settings.vue'));
-    await $openDialog<undefined>(component, {
+  watch(
+    () => tutorial.settingsOpen,
+    async open => {
+      if (open) {
+        await openAppSettings(true);
+        if (tutorial.settingsOpen) {
+          tutorial.dismiss();
+        }
+      }
+    },
+  );
+
+  async function openAppSettings(forTutorial = false) {
+    await $openDialog<undefined>(AppSettings, {
+      forTutorial,
       dialogProps: {
         title: `${t('app.title')} ${t('app.settings.title')}`,
         icon: {
@@ -423,6 +438,7 @@ export function useAppView() {
   });
 
   onBeforeUnmount(() => {
+    tutorial.cleanup();
     stopWatchingAppConfig();
     resizeObserver.disconnect();
     // first: closing the connection below must not be reported as an unavailable service

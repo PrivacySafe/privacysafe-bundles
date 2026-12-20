@@ -107,6 +107,7 @@
           color="var(--color-bg-block-primary-default)"
           :icon="isTileView ? 'rectangles-two' : 'squares-four'"
           icon-color="var(--color-icon-button-secondary-default)"
+          data-tutorial="view"
           @click="toggleView"
         />
       </ui3n-tooltip>
@@ -124,6 +125,7 @@
             color="var(--color-bg-block-primary-default)"
             :icon="isSplittedMode ? 'round-check-box-outline-blank' : 'splitscreen-right'"
             icon-color="var(--color-icon-button-secondary-default)"
+            data-tutorial="split"
             @click="toggleMode"
           />
         </ui3n-tooltip>

@@ -20,6 +20,7 @@ import App from '@/pages/app.vue';
 
 import '@v1nt1248/3nclient-lib/variables.css';
 import '@v1nt1248/3nclient-lib/style.css';
+import 'driver.js/dist/driver.css';
 import '@/assets/styles/main.css';
 
 import { initializationServices, showStartupError } from '@/services/services-provider';

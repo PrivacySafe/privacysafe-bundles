@@ -200,3 +200,74 @@ div {
 [data-icon='data-alert'] {
     --svg: url('../images/data-alert.svg');
 }
+
+.driver-popover {
+  --tutorial-border: var(--color-border-block-primary-default);
+
+  font-family: Inter, system-ui, sans-serif;
+  padding: 16px;
+  border: 1px solid var(--tutorial-border);
+  border-radius: var(--spacing-s);
+  background-color: var(--color-bg-block-primary-default);
+  color: var(--color-text-block-primary-default);
+}
+
+.driver-popover .driver-popover-close-btn {
+  color: var(--color-icon-block-primary-default);
+}
+
+.driver-popover .driver-popover-close-btn:is(:hover, :focus-visible) {
+  color: var(--color-icon-control-accent-default);
+}
+
+.driver-popover-arrow-side-left {
+  border-left-color: var(--tutorial-border);
+}
+
+.driver-popover-arrow-side-right {
+  border-right-color: var(--tutorial-border);
+}
+
+.driver-popover-arrow-side-top {
+  border-top-color: var(--tutorial-border);
+}
+
+.driver-popover-arrow-side-bottom {
+  border-bottom-color: var(--tutorial-border);
+}
+
+.driver-popover-footer .driver-popover-next-btn {
+  height: 32px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: none;
+  color: var(--color-text-button-primary-default);
+  background-color: var(--color-bg-button-primary-default);
+}
+
+.driver-popover-footer .driver-popover-next-btn:hover {
+  background-color: var(--color-bg-button-primary-hover);
+}
+
+.driver-popover-footer .driver-popover-next-btn:active {
+  background-color: var(--color-bg-button-primary-pressed);
+}
+
+.driver-popover.tutorial-glow::before {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  top: var(--glow-top);
+  left: var(--glow-left);
+  width: var(--glow-width);
+  height: var(--glow-height);
+  border-radius: var(--glow-radius);
+}
+
+.driver-active:not(:has(.tutorial-glow)) .driver-active-element,
+.driver-popover.tutorial-glow::before {
+  box-shadow: 0 0 8px 2px var(--color-border-control-accent-default) !important;
+}

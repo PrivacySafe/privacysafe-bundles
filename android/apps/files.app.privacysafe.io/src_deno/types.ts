@@ -12,6 +12,16 @@ import type {
 } from '../shared/types/index.ts';
 import type { LinkAwareFS } from '../shared/utils/fs-utils/link-aware-fs.ts';
 
+export interface TutorialState {
+  // null means the user finished or dismissed the tutorial.
+  nextStep: string | null;
+}
+
+export interface TutorialService {
+  getTutorialState(): Promise<TutorialState | undefined>;
+  saveTutorialState(state: TutorialState): Promise<void>;
+}
+
 export interface AppConfigService {
   appLocalFs: web3n.files.WritableFS;
   trashFolderName: string;
@@ -185,6 +195,7 @@ export interface FsService {
 export interface StorageAppDenoService
   extends
     Omit<AppConfigService, 'appLocalFs' | 'trashFolderName'>,
+    TutorialService,
     FavoritesService,
     FsService,
     SyncService,

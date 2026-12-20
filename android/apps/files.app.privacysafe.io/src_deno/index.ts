@@ -26,6 +26,7 @@ import { sleep } from '../shared/utils/processes/sleep.ts';
 import { preInitialCleanProcedure } from './utils/pre-initial-clean-procedure.ts';
 import { prepareFsListAndFsRootFolderList } from './utils/fs-and-folders.ts';
 import { formatPath, getParentFolderPathFromEntityFullPath } from '../shared/utils/various.ts';
+import { tutorialService } from './services/tutorial.service.ts';
 import { appConfigService } from './services/app-config.service.ts';
 import { favoritesService } from './services/favorites.service.ts';
 import { fsService } from './services/fs.service.ts';
@@ -608,6 +609,7 @@ async function storageAppDenoService(): Promise<StorageAppDenoService> {
     loadConfigFile,
     saveConfigFile,
 
+    ...tutorialService(appLocalFs),
     ...favoritesSrv,
     ...fsSyncSrv,
 
@@ -649,6 +651,9 @@ storageAppDenoService()
       'getTrashFolderName',
       'loadConfigFile',
       'saveConfigFile',
+
+      'getTutorialState',
+      'saveTutorialState',
 
       'getFavorites',
       'getFavorite',

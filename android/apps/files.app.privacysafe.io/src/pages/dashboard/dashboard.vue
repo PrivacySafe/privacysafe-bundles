@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script lang="ts" setup>
-  import { computed } from 'vue';
+  import { computed, watch } from 'vue';
   import { storeToRefs } from 'pinia';
   import { Ui3nButton, Ui3nIcon, Ui3nMenu } from '@v1nt1248/3nclient-lib';
   import { useNavigation } from '@/composables/useNavigation';
@@ -23,7 +23,8 @@
   import { useDashboard } from '@/composables/useDashboard';
   import { useAbilities } from '@/composables/useAbilities';
   import { getFsFolderLabel } from '@/utils/group-storage-fs-roots';
-  import { useRunModeInfoStore, useSyncQueueStore } from '@/store';
+  import { useTutorialStore } from '@/store/tutorial.store';
+  import { useAppStore, useRunModeInfoStore, useSyncQueueStore } from '@/store';
   import CustomScrollBar from '@/components/common/custom-scroll-bar.vue';
   import FolderListItem from '@/components/pages/dashboard/folder-list-item/folder-list-item.vue';
   import FavoriteListItem from '@/components/pages/dashboard/favorite-list-item/favorite-list-item.vue';
@@ -57,6 +58,18 @@
   } = useDashboard();
 
   const { canCreateFolder, canUpload } = useAbilities();
+  const appStore = useAppStore();
+  const tutorial = useTutorialStore();
+
+  watch(
+    () => dashboardReady.value && !appStore.commonLoading,
+    ready => {
+      if (ready) {
+        void tutorial.start();
+      }
+    },
+    { immediate: true, flush: 'post' },
+  );
 
   // the target of a link is picked with the platform's file dialogs
   const isLinkCreationAvailable = !!(
@@ -92,6 +105,7 @@
           :offset-y="4"
         >
           <ui3n-button
+            data-tutorial="create"
             icon="outline-arrow-drop-down"
             icon-size="16"
             icon-color="var(--color-icon-button-primary-default)"
@@ -167,6 +181,7 @@
           <div
             v-for="category in fsCategories"
             :key="category.key"
+            :data-tutorial="category.key"
             :class="$style.listBlock"
           >
             <div :class="$style.sectionHeader">
@@ -203,7 +218,10 @@
           </div>
 
           <div :class="$style.favorites">
-            <div :class="$style.favoritesTitle">
+            <div
+              data-tutorial="favorites"
+              :class="$style.favoritesTitle"
+            >
               <span>{{ t('app.favorites_title') }}</span>
               <ui3n-icon
                 icon="round-bookmark"

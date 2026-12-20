@@ -15,7 +15,7 @@
  this program. If not, see <http://www.gnu.org/licenses/>.
 -->
 <script setup lang="ts">
-  import { ref } from 'vue';
+  import { ref, watch } from 'vue';
   import { useI18n } from 'vue-i18n';
   import { storeToRefs } from 'pinia';
   import {
@@ -25,9 +25,11 @@
     type Ui3nDialogComponentProps,
     type Ui3nDialogEvent,
   } from '@v1nt1248/3nclient-lib';
+  import { useTutorialStore } from '@/store/tutorial.store';
   import { useAppStore } from '@/store';
 
-  defineProps<{
+  const props = defineProps<{
+    forTutorial?: boolean;
     dialogProps?: Ui3nDialogComponentProps<boolean>;
   }>();
   const emits = defineEmits<{
@@ -36,9 +38,20 @@
 
   const { t } = useI18n();
 
+  const tutorial = useTutorialStore();
+  watch(
+    () => tutorial.settingsOpen,
+    open => {
+      if (props.forTutorial && !open) {
+        emits('action', { event: 'close' });
+      }
+    },
+  );
+
   const sections = [
     {
       title: 'app.settings.label.user',
+      target: 'userFolders',
       rows: [
         { label: 'app.settings.label.local', field: 'localFoldersDisplaying' },
         { label: 'app.settings.label.device', field: 'deviceFoldersDisplaying' },
@@ -46,6 +59,7 @@
     },
     {
       title: 'app.settings.label.system',
+      target: 'systemFolders',
       rows: [
         { label: 'app.settings.label.synced', field: 'systemSyncedFoldersDisplaying' },
         { label: 'app.settings.label.local', field: 'systemLocalFoldersDisplaying' },
@@ -62,7 +76,7 @@
   type FolderSetting = (typeof sections)[number]['rows'][number]['field'];
 
   async function changeSettingItem(field: FolderSetting, value: boolean) {
-    if (saving.value) {
+    if (props.forTutorial || saving.value) {
       return;
     }
     saving.value = true;
@@ -87,7 +101,7 @@
     <template #body>
       <div :class="$style.appSettings">
         <div
-          v-if="storageSettingsStatus === 'error'"
+          v-if="!forTutorial && storageSettingsStatus === 'error'"
           role="alert"
         >
           <p>{{ t('app.settings.load_error') }}</p>
@@ -98,6 +112,7 @@
         <section
           v-for="section in sections"
           :key="section.title"
+          :data-tutorial="forTutorial ? section.target : undefined"
         >
           <h2 :class="$style.heading">
             {{ t(section.title) }}
@@ -114,7 +129,7 @@
                 :key="failedSaves"
                 size="16"
                 :model-value="!!appStorageSettings[row.field]"
-                :disabled="storageSettingsStatus !== 'ready' || saving"
+                :disabled="forTutorial || storageSettingsStatus !== 'ready' || saving"
                 @change="changeSettingItem(row.field, $event)"
               />
               <span :class="$style.text">{{ t('app.settings.label.on') }}</span>

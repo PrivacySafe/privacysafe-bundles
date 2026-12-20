@@ -17,6 +17,26 @@
 export const en = {
   '-': '',
 
+  tutorial: {
+    next: 'Next',
+    done: 'Done',
+    close: 'Close tutorial',
+    repeatLabel: 'Repeat Tutorial',
+    create: 'Create a folder, upload a file, or add a link here.',
+    mount: 'Mount your synced Home to access it in your device’s file manager.',
+    unmount: 'Your synced Home is mounted. Use this button to unmount it.',
+    local: 'Files in Local stay on this device and do not sync to your other devices.',
+    device: 'Browse files and folders that Storage can access on this device.',
+    favorites: 'Folders you mark as favorites appear here for quick access.',
+    view: 'Switch between list and tile views.',
+    split: 'Open two folders side by side or return to a single view.',
+    menu: 'Open this menu for Settings and other Storage options.',
+    settings: 'Choose which folders appear in the sidebar.',
+    userFolders: 'Show or hide your local folders and device folders.',
+    systemFolders: 'Choose which synced, local, and device system folders to show.',
+    repeat: 'Select Repeat Tutorial here anytime to take the tour again.',
+  },
+
   app: {
     title: 'Storage',
     status: {

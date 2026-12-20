@@ -1,6 +1,6 @@
 {
   "name": "files.app.privacysafe.io",
-  "version": "0.8.30",
+  "version": "0.8.31",
   "description": "Apps Storage",
   "author": "3NSoft, Inc.",
   "license": "GPL-3.0",
@@ -22,13 +22,14 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@v1nt1248/3nclient-lib": "0.4.20",
+    "@v1nt1248/3nclient-lib": "0.4.21",
     "dayjs": "1.11.23",
+    "driver.js": "1.14.0",
     "file-type": "22.3.0",
     "hash-wasm": "4.13.0",
     "lodash": "4.18.1",
     "pdfjs-dist": "6.5.438",
-    "pinia": "3.0.4",
+    "pinia": "4.1.0",
     "vue": "3.5.47",
     "vue-advanced-cropper": "2.8.9",
     "vue-i18n": "11.5.0",

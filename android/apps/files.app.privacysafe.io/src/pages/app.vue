@@ -27,6 +27,8 @@
     Ui3nProgressLinear,
   } from '@v1nt1248/3nclient-lib';
   import prLogo from '@/assets/images/privacysafe-logo-new.svg';
+  import { useTutorialStore } from '@/store/tutorial.store';
+  import { useTutorialDriver } from '@/composables/useTutorialDriver';
   import { useAppView } from '@/composables/useAppView';
   import ContactIcon from '@/components/contacts/contact-icon.vue';
 
@@ -34,6 +36,7 @@
   const vUi3nRipple = Ui3nRipple;
 
   const { t } = useI18n();
+  const tutorial = useTutorialStore();
 
   const {
     appElement,
@@ -48,6 +51,8 @@
     openAppSettings,
     appExit,
   } = useAppView();
+
+  useTutorialDriver();
 
   async function openDashboard() {
     await w3n.shell!.openDashboard!();
@@ -106,12 +111,15 @@
         </div>
 
         <ui3n-menu
+          v-model="tutorial.menuOpen"
+          :close-on-click-outside="!tutorial.active"
           position-strategy="fixed"
           :offset-y="4"
         >
           <ui3n-button
             type="icon"
             color="var(--color-bg-block-primary-default)"
+            data-tutorial="menu"
             icon="round-more-vert"
             icon-size="24"
             icon-color="var(--color-icon-control-secondary-default)"
@@ -122,10 +130,20 @@
             <div :class="$style.menu">
               <div
                 :class="$style.menuItem"
-                @click="openAppSettings"
+                data-tutorial="settings"
+                @click="openAppSettings()"
               >
                 <ui3n-icon icon="outline-settings" />
                 {{ t('app.settings.title') }}
+              </div>
+
+              <div
+                :class="$style.menuItem"
+                data-tutorial="repeat"
+                @click="tutorial.repeat()"
+              >
+                <ui3n-icon icon="book-open-blank-variant" />
+                {{ t('tutorial.repeatLabel') }}
               </div>
 
               <div
@@ -299,7 +317,8 @@
 
   .menuItem {
     position: relative;
-    width: 100px;
+    min-width: 100px;
+    white-space: nowrap;
     height: var(--spacing-l);
     padding: 0 var(--spacing-s);
     font-size: var(--font-14);

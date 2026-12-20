@@ -17,6 +17,26 @@
 export const fr = {
   '-': '',
 
+  tutorial: {
+    next: 'Suivant',
+    done: 'Terminer',
+    close: 'Fermer le tutoriel',
+    repeatLabel: 'Revoir le tutoriel',
+    create: 'Créez un dossier, importez un fichier ou ajoutez un lien ici.',
+    mount: 'Montez votre dossier personnel synchronisé pour y accéder dans le gestionnaire de fichiers de votre appareil.',
+    unmount: 'Votre dossier personnel synchronisé est monté. Utilisez ce bouton pour le démonter.',
+    local: 'Les fichiers locaux restent sur cet appareil et ne sont pas synchronisés avec vos autres appareils.',
+    device: 'Parcourez les fichiers et dossiers auxquels Stockage peut accéder sur cet appareil.',
+    favorites: 'Les dossiers ajoutés aux favoris apparaissent ici pour un accès rapide.',
+    view: 'Passez de la vue en liste à la vue en mosaïque et inversement.',
+    split: 'Ouvrez deux dossiers côte à côte ou revenez à un seul dossier.',
+    menu: 'Ouvrez ce menu pour accéder aux paramètres et aux autres options de Stockage.',
+    settings: 'Choisissez les dossiers à afficher dans la barre latérale.',
+    userFolders: 'Affichez ou masquez vos dossiers locaux et ceux de votre appareil.',
+    systemFolders: 'Choisissez les dossiers système à afficher parmi les dossiers synchronisés, locaux et ceux de l’appareil.',
+    repeat: 'Choisissez Revoir le tutoriel dans ce menu pour recommencer à tout moment.',
+  },
+
   app: {
     title: 'Stockage',
     status: {

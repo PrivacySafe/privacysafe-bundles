@@ -71,6 +71,9 @@ export async function initializationServices() {
       'loadConfigFile',
       'saveConfigFile',
 
+      'getTutorialState',
+      'saveTutorialState',
+
       'getFavorites',
       'getFavorite',
       'addFavorite',

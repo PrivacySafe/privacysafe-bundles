@@ -51,6 +51,7 @@
   const isMounted = computed(() => fsMountStatus.value[props.folder.fsId] === 'mounted');
   const mountBusy = computed(() => !!fsMountBusy.value[props.folder.fsId]);
   const mountDisabled = computed(() => !!(props.folder.disabled || props.disabled || mountBusy.value));
+  const isMountTarget = computed(() => props.folder.fsId === USER_FS && !mountDisabled.value);
   const mountActionLabel = computed(() =>
     t(isMounted.value ? 'fs.mount.button.unmount' : 'fs.mount.button.mount'),
   );
@@ -112,6 +113,8 @@
 
     <span
       v-if="showMountControl"
+      :data-tutorial="isMountTarget ? 'mount' : undefined"
+      :data-mounted="isMountTarget ? isMounted : undefined"
       :class="[$style.mountTrigger, $style.mountTriggerRight]"
       @click.stop
       @dblclick.stop

@@ -17,6 +17,26 @@
 export const es = {
   '-': '',
 
+  tutorial: {
+    next: 'Siguiente',
+    done: 'Listo',
+    close: 'Cerrar tutorial',
+    repeatLabel: 'Repetir tutorial',
+    create: 'Crea una carpeta, sube un archivo o añade un enlace aquí.',
+    mount: 'Monta tu carpeta de inicio sincronizada para abrirla en el gestor de archivos del dispositivo.',
+    unmount: 'Tu carpeta de inicio sincronizada está montada. Usa este botón para desmontarla.',
+    local: 'Los archivos locales se guardan en este dispositivo y no se sincronizan con otros dispositivos.',
+    device: 'Explora los archivos y las carpetas a los que Almacenamiento tiene acceso en este dispositivo.',
+    favorites: 'Las carpetas que marques como favoritas aparecerán aquí para que puedas abrirlas rápidamente.',
+    view: 'Alterna entre la vista de lista y la de mosaico.',
+    split: 'Abre dos carpetas en paralelo o vuelve a la vista de una sola carpeta.',
+    menu: 'Abre este menú para acceder a Configuración y a otras opciones de Almacenamiento.',
+    settings: 'Elige qué carpetas aparecen en la barra lateral.',
+    userFolders: 'Muestra u oculta tus carpetas locales y las del dispositivo.',
+    systemFolders: 'Elige qué carpetas del sistema mostrar entre las sincronizadas, las locales y las del dispositivo.',
+    repeat: 'Selecciona Repetir tutorial en este menú cuando quieras volver a verlo.',
+  },
+
   app: {
     title: 'Almacenamiento',
     status: {
